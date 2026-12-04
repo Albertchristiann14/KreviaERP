@@ -50,6 +50,17 @@ Sistem ERP multi-tenant **Krevia** (*by Krevia Digital*) berbasis **Next.js 15 (
 
 ---
 
+## 3B. Alur Kerja & Keputusan Desain Fase 3 (Vendor, Procurement, & Inventory)
+
+- **Alur Utama**: `RAB disetujui` → `Material Request (MR)` → `Purchase Request (PR)` (cek Budget Control) → `RFQ & Perbandingan Penawaran` → `Purchase Order (PO)` (validasi vendor & pajak dinamis) → `Penerimaan Barang (GRN)` → `Stok Gudang / Direct Site` → `Pemakaian Material` → `Budget vs Realisasi` & `accounting_outbox`.
+- **Ledger Stok Immutable (`stock_movements`)**: Saldo persediaan tidak pernah diedit manual; seluruh mutasi (Saldo Awal, GRN, Retur, Pemakaian, Transfer, Opname, Reversal) bersifat *append-only* dengan penguncian transaksi per `(gudang, material)` dan mendukung dual satuan.
+- **Valuasi Persediaan (Average Cost & FIFO)**: Dikonfigurasi per tenant dan otomatis dikunci setelah transaksi pertama tercatat (perubahan hanya oleh `super_admin` dengan alasan wajib & audit trail).
+- **Budget Control & Pengecualian**: PR dan PO divalidasi terhadap budget RAB aktif (dikurangi *committed* PO dan *realisasi* `project_cost_entries`). Proyek tanpa RAB disetujui diblokir, dan kelebihan budget dapat melalui alur **Permohonan Pengecualian Budget**.
+- **Segregation of Duties & Concurrency Lock**: Pembuat dokumen tidak dapat menyetujui dokumennya sendiri pada `processApprovalAction`, dan posting GRN menggunakan `SELECT ... FOR UPDATE` untuk mencegah stok ganda.
+- **Jembatan Finance (`project_cost_entries` & `accounting_outbox`)**: Setiap posting biaya mencatat ledger biaya proyek (*append-only*) serta menulis event outbox untuk dikonsumsi modul Finance Fase 4.
+
+---
+
 ## 4. Langkah Menjalankan (Lokal)
 
 1. **Salin environment & install dependencies**:
@@ -66,6 +77,7 @@ Sistem ERP multi-tenant **Krevia** (*by Krevia Digital*) berbasis **Next.js 15 (
 3. *(Opsional)* **Seed Data Contoh Konstruksi Realistis** (khusus tenant seed `bangunjaya`):
    ```powershell
    npm run db:seed:sample
+   npm run db:seed:sample:fase3
    ```
 4. **Jalankan Server Development**:
    ```powershell
@@ -77,6 +89,7 @@ Sistem ERP multi-tenant **Krevia** (*by Krevia Digital*) berbasis **Next.js 15 (
    npm run typecheck       # TypeScript check
    npm run test:isolation  # Integration test isolasi schema & akses modul (butuh DB aktif)
    npm run test:fase2      # Integration test Fase 2: isolasi, izin, lock, RAB terkunci (butuh DB aktif)
+   npm run test:fase3      # Integration test Fase 3: GRN concurrency, stok, izin gudang, rekonsiliasi (butuh DB aktif)
    ```
 
 ---

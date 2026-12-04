@@ -93,6 +93,41 @@ export function toNumber(value: DecimalInput): number {
   return Number.isFinite(n) ? n : 0
 }
 
+export function addQty(a: DecimalInput, b: DecimalInput): string {
+  return fromScaledBigInt(toScaledBigInt(a, 4) + toScaledBigInt(b, 4), 4)
+}
+
+export function subQty(a: DecimalInput, b: DecimalInput): string {
+  return fromScaledBigInt(toScaledBigInt(a, 4) - toScaledBigInt(b, 4), 4)
+}
+
+export function mulQty(a: DecimalInput, factor: DecimalInput): string {
+  const qa = toScaledBigInt(a, 4)
+  const fb = toScaledBigInt(factor, 4)
+  const raw = qa * fb
+  const divisor = 10_000n
+  const half = divisor / 2n
+  const rounded = raw >= 0n ? (raw + half) / divisor : (raw - half) / divisor
+  return fromScaledBigInt(rounded, 4)
+}
+
+export function divMoneyByQty(totalMoney: DecimalInput, qty: DecimalInput): string {
+  const m = toScaledBigInt(totalMoney, 2)
+  const q = toScaledBigInt(qty, 4)
+  if (q === 0n) return '0.00'
+  // (m * 10000) / q -> scale 2
+  const numerator = m * 10_000n
+  const absNum = numerator >= 0n ? numerator : -numerator
+  const absQ = q >= 0n ? q : -q
+  const rounded = (absNum + absQ / 2n) / absQ
+  const signed = (numerator < 0n) !== (q < 0n) ? -rounded : rounded
+  return fromScaledBigInt(signed, 2)
+}
+
+export function divMoneyByFactor(unitMoney: DecimalInput, factor: DecimalInput): string {
+  return divMoneyByQty(unitMoney, factor)
+}
+
 const SATUAN = [
   '',
   'Satu',

@@ -6,12 +6,19 @@ import {
   approvalFlows,
   approvalFlowSteps,
   approvalRequests,
+  budgetExceptions,
+  materialRequests,
+  nonPoPurchases,
+  purchaseOrders,
+  purchaseRequests,
+  stockOpnames,
   tenantNotifications,
   tenantUserRoles,
 } from '@/db/tenant/schema'
 import { recordAuditTrail } from './audit-trail'
 import { toNumber } from './decimal'
 import { BusinessRuleError } from './mutate'
+import { getProcurementConfig } from './vendor-calc'
 
 export interface FlowStepDef {
   id: string
@@ -131,6 +138,15 @@ export async function processApprovalAction(
     throw new BusinessRuleError('Permintaan approval ini sudah diproses.')
   }
 
+  if (input.action === 'setuju' && req.requestedBy === input.actorId) {
+    const procCfg = await getProcurementConfig(tdb)
+    if (procCfg.segregationOfDuties) {
+      throw new BusinessRuleError(
+        'Segregation of Duties: Pembuat/pengaju dokumen tidak boleh menyetujui dokumennya sendiri.'
+      )
+    }
+  }
+
   // Cek otorisasi step saat ini (user langsung, role user, atau delegasi aktif)
   if (req.flowId) {
     const steps = await tdb
@@ -228,6 +244,58 @@ export async function processApprovalAction(
     })
     .where(eq(approvalRequests.id, req.id))
     .returning()
+
+  // Sinkronkan status dokumen sumber saat keputusan final tercapai
+  if (nextStatus !== 'menunggu') {
+    const docTypeUpper = req.docType.toUpperCase()
+    if (docTypeUpper === 'MR') {
+      await tdb
+        .update(materialRequests)
+        .set({ status: nextStatus, updatedAt: new Date() })
+        .where(eq(materialRequests.id, req.entityId))
+    } else if (docTypeUpper === 'PR') {
+      await tdb
+        .update(purchaseRequests)
+        .set({
+          status: nextStatus,
+          lockedAt: nextStatus === 'disetujui' ? new Date() : null,
+          updatedAt: new Date(),
+        })
+        .where(eq(purchaseRequests.id, req.entityId))
+    } else if (docTypeUpper === 'BUDGET_EXCEPTION') {
+      await tdb
+        .update(budgetExceptions)
+        .set({
+          status: nextStatus === 'disetujui' ? 'disetujui' : 'ditolak',
+          updatedAt: new Date(),
+        })
+        .where(eq(budgetExceptions.id, req.entityId))
+    } else if (docTypeUpper === 'PO' || docTypeUpper === 'PO_REVISION') {
+      await tdb
+        .update(purchaseOrders)
+        .set({
+          status: nextStatus === 'disetujui' ? 'disetujui' : nextStatus === 'ditolak' ? 'dibatalkan' : 'draft',
+          lockedAt: nextStatus === 'disetujui' ? new Date() : null,
+          updatedAt: new Date(),
+        })
+        .where(eq(purchaseOrders.id, req.entityId))
+    } else if (docTypeUpper === 'NON_PO') {
+      await tdb
+        .update(nonPoPurchases)
+        .set({
+          status: nextStatus === 'disetujui' ? 'disetujui' : 'ditolak',
+          updatedAt: new Date(),
+        })
+        .where(eq(nonPoPurchases.id, req.entityId))
+    } else if (docTypeUpper === 'OPNAME') {
+      await tdb
+        .update(stockOpnames)
+        .set({
+          status: nextStatus === 'disetujui' ? 'disetujui' : 'draft',
+        })
+        .where(eq(stockOpnames.id, req.entityId))
+    }
+  }
 
   await tdb.insert(tenantNotifications).values({
     userId: req.requestedBy,

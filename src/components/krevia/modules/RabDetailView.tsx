@@ -29,6 +29,7 @@ import { formatRupiah } from '@/lib/format'
 import { ImportWizardModal } from './ImportWizardModal'
 
 interface RabItemRow {
+  id?: string
   kode: string
   uraian: string
   satuan: string
@@ -333,7 +334,7 @@ export function RabDetailView({ rabId }: { rabId: string }) {
                     <th className="px-3 py-3 w-36 text-right">Harga Satuan</th>
                     <th className="px-3 py-3 w-36 text-right">Jumlah</th>
                     <th className="px-3 py-3 w-20 text-right">Bobot</th>
-                    {!isLocked && <th className="px-3 py-3 w-12" />}
+                    <th className="px-3 py-3 w-24 text-right">Aksi</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line">
@@ -461,8 +462,8 @@ export function RabDetailView({ rabId }: { rabId: string }) {
                       <td className="px-3 py-2 text-right text-muted">
                         {item.isSectionHeader ? '—' : `${Number(item.bobotPercent).toFixed(2)}%`}
                       </td>
-                      {!isLocked && (
-                        <td className="px-3 py-2 text-right">
+                      <td className="px-3 py-2 text-right">
+                        {!isLocked ? (
                           <Button
                             type="button"
                             size="sm"
@@ -471,8 +472,20 @@ export function RabDetailView({ rabId }: { rabId: string }) {
                           >
                             <Trash2 className="h-3.5 w-3.5 text-status-danger" />
                           </Button>
-                        </td>
-                      )}
+                        ) : (
+                          !item.isSectionHeader &&
+                          item.id &&
+                          doc.status === 'disetujui' && (
+                            <Link
+                              href={`/module/purchase-procurement?tab=mr&projectId=${doc.projectId}&rabItemId=${item.id}`}
+                            >
+                              <Button type="button" size="sm" variant="outline">
+                                Buat MR
+                              </Button>
+                            </Link>
+                          )
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>

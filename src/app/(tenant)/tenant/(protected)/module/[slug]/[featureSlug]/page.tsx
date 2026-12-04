@@ -9,6 +9,9 @@ import { ProjectHubView } from '@/components/krevia/modules/ProjectHubView'
 import { ProjectDetailView } from '@/components/krevia/modules/ProjectDetailView'
 import { RabHubView } from '@/components/krevia/modules/RabHubView'
 import { RabDetailView } from '@/components/krevia/modules/RabDetailView'
+import { VendorManagementView } from '@/components/krevia/modules/VendorManagementView'
+import { InventoryHubView } from '@/components/krevia/modules/InventoryHubView'
+import { ProcurementHubView } from '@/components/krevia/modules/ProcurementHubView'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 
@@ -68,6 +71,37 @@ export default async function FeaturePlaceholderPage({
         ? 'ahsp'
         : 'daftar'
     return <RabHubView defaultTab={tab} />
+  }
+  if (module.slug === 'vendor-management-system') {
+    return <VendorManagementView defaultMode={featureSlug === 'evaluasi-kinerja' ? 'evaluasi' : 'database'} />
+  }
+  if (module.slug === 'inventory') {
+    const invTab =
+      featureSlug === 'stok-kartu-stok'
+        ? 'kartu'
+        : featureSlug === 'penerimaan-barang'
+          ? 'grn'
+          : featureSlug === 'transfer-antar-gudang'
+            ? 'transfer'
+            : featureSlug === 'stock-opname'
+              ? 'opname'
+              : featureSlug === 'retur'
+                ? 'retur'
+                : 'saldo'
+    return <InventoryHubView defaultTab={invTab} />
+  }
+  if (module.slug === 'purchase-procurement') {
+    return (
+      <ProcurementHubView
+        defaultTab={
+          featureSlug === 'purchase-order'
+            ? 'po'
+            : featureSlug === 'perbandingan-penawaran'
+              ? 'rfq'
+              : 'pr'
+        }
+      />
+    )
   }
 
   const feature = module.features.find((f) => f.slug === featureSlug)

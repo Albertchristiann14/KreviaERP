@@ -12,6 +12,9 @@ import { UserSecurityView } from '@/components/krevia/modules/UserSecurityView'
 import { MasterDataView } from '@/components/krevia/modules/MasterDataView'
 import { ProjectHubView } from '@/components/krevia/modules/ProjectHubView'
 import { RabHubView } from '@/components/krevia/modules/RabHubView'
+import { VendorManagementView } from '@/components/krevia/modules/VendorManagementView'
+import { InventoryHubView } from '@/components/krevia/modules/InventoryHubView'
+import { ProcurementHubView } from '@/components/krevia/modules/ProcurementHubView'
 import { Card } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 
@@ -42,6 +45,15 @@ export default async function ModuleHubPage({
   }
   if (module.slug === 'rab-estimasi-biaya') {
     return <RabHubView defaultTab="daftar" />
+  }
+  if (module.slug === 'vendor-management-system') {
+    return <VendorManagementView defaultMode="database" />
+  }
+  if (module.slug === 'inventory') {
+    return <InventoryHubView defaultTab="saldo" />
+  }
+  if (module.slug === 'purchase-procurement') {
+    return <ProcurementHubView defaultTab="pr" />
   }
 
   const hub = MODULE_HUB_DATA[module.slug]

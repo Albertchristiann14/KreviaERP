@@ -14,6 +14,7 @@ import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { formatTanggal } from '@/lib/format'
+import { BudgetVsActualSection } from './BudgetVsActualSection'
 
 interface WbsRow {
   id: string
@@ -247,6 +248,7 @@ export function ProjectDetailView({
       <Tabs defaultValue={defaultTab}>
         <TabsList>
           <TabsTrigger value="ringkasan">Ringkasan</TabsTrigger>
+          <TabsTrigger value="budget">Budget vs Realisasi</TabsTrigger>
           <TabsTrigger value="wbs">WBS ({wbs.length})</TabsTrigger>
           <TabsTrigger value="gantt">Gantt</TabsTrigger>
           <TabsTrigger value="progres">Progres &amp; S-Curve</TabsTrigger>
@@ -278,6 +280,10 @@ export function ProjectDetailView({
               iconName="Wallet"
             />
           </div>
+        </TabsContent>
+
+        <TabsContent value="budget" className="space-y-4">
+          <BudgetVsActualSection projectId={projectId} />
         </TabsContent>
 
         <TabsContent value="wbs" className="space-y-4">

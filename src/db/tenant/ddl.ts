@@ -590,6 +590,529 @@ CREATE TABLE IF NOT EXISTS import_mapping_templates (
 );
 `,
   },
+  {
+    version: '007_vendor_management',
+    sql: `
+ALTER TABLE master_vendors
+  ADD COLUMN IF NOT EXISTS alamat TEXT,
+  ADD COLUMN IF NOT EXISTS pic_nama TEXT,
+  ADD COLUMN IF NOT EXISTS pic_telepon TEXT,
+  ADD COLUMN IF NOT EXISTS pic_email TEXT,
+  ADD COLUMN IF NOT EXISTS termin_bayar_hari INTEGER NOT NULL DEFAULT 30,
+  ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'aktif',
+  ADD COLUMN IF NOT EXISTS blacklist_reason TEXT,
+  ADD COLUMN IF NOT EXISTS version INTEGER NOT NULL DEFAULT 1,
+  ADD COLUMN IF NOT EXISTS is_sample BOOLEAN NOT NULL DEFAULT FALSE;
+
+CREATE TABLE IF NOT EXISTS vendor_legal_docs (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  vendor_id UUID NOT NULL REFERENCES master_vendors(id) ON DELETE CASCADE,
+  doc_type TEXT NOT NULL,
+  doc_number TEXT NOT NULL,
+  issued_at TIMESTAMPTZ,
+  expires_at TIMESTAMPTZ,
+  attachment_id UUID REFERENCES attachments(id) ON DELETE SET NULL,
+  catatan TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_by UUID
+);
+
+CREATE TABLE IF NOT EXISTS vendor_evaluations (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  vendor_id UUID NOT NULL REFERENCES master_vendors(id) ON DELETE CASCADE,
+  po_id UUID,
+  po_number TEXT,
+  periode_label TEXT NOT NULL,
+  skor_kualitas NUMERIC(5, 2) NOT NULL DEFAULT 0.00,
+  skor_harga NUMERIC(5, 2) NOT NULL DEFAULT 0.00,
+  skor_ketepatan NUMERIC(5, 2) NOT NULL DEFAULT 0.00,
+  skor_pelayanan NUMERIC(5, 2) NOT NULL DEFAULT 0.00,
+  bobot_kualitas NUMERIC(5, 2) NOT NULL DEFAULT 30.00,
+  bobot_harga NUMERIC(5, 2) NOT NULL DEFAULT 25.00,
+  bobot_ketepatan NUMERIC(5, 2) NOT NULL DEFAULT 25.00,
+  bobot_pelayanan NUMERIC(5, 2) NOT NULL DEFAULT 20.00,
+  skor_total NUMERIC(5, 2) NOT NULL DEFAULT 0.00,
+  catatan TEXT,
+  evaluated_by UUID,
+  evaluated_by_email TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+`,
+  },
+  {
+    version: '008_inventory_ledger',
+    sql: `
+ALTER TABLE master_materials
+  ADD COLUMN IF NOT EXISTS is_stock_item BOOLEAN NOT NULL DEFAULT TRUE,
+  ADD COLUMN IF NOT EXISTS is_sample BOOLEAN NOT NULL DEFAULT FALSE;
+
+CREATE TABLE IF NOT EXISTS warehouses (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  kode TEXT NOT NULL UNIQUE,
+  nama TEXT NOT NULL,
+  tipe TEXT NOT NULL DEFAULT 'pusat',
+  project_id UUID REFERENCES projects(id) ON DELETE SET NULL,
+  alamat TEXT,
+  rak_bin TEXT,
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  is_sample BOOLEAN NOT NULL DEFAULT FALSE,
+  version INTEGER NOT NULL DEFAULT 1,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_by UUID,
+  deleted_at TIMESTAMPTZ
+);
+
+CREATE TABLE IF NOT EXISTS warehouse_user_access (
+  warehouse_id UUID NOT NULL REFERENCES warehouses(id) ON DELETE CASCADE,
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  PRIMARY KEY (warehouse_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS warehouse_min_stocks (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  warehouse_id UUID NOT NULL REFERENCES warehouses(id) ON DELETE CASCADE,
+  material_id UUID NOT NULL REFERENCES master_materials(id) ON DELETE CASCADE,
+  min_stock NUMERIC(20, 4) NOT NULL DEFAULT 0.0000,
+  UNIQUE (warehouse_id, material_id)
+);
+
+CREATE TABLE IF NOT EXISTS stock_movements (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  warehouse_id UUID NOT NULL REFERENCES warehouses(id) ON DELETE RESTRICT,
+  material_id UUID NOT NULL REFERENCES master_materials(id) ON DELETE RESTRICT,
+  movement_type TEXT NOT NULL,
+  ref_doc_type TEXT NOT NULL,
+  ref_doc_id TEXT NOT NULL,
+  ref_doc_number TEXT NOT NULL,
+  qty_input NUMERIC(20, 4) NOT NULL,
+  unit_input TEXT NOT NULL,
+  conversion_factor_used NUMERIC(20, 4) NOT NULL DEFAULT 1.0000,
+  qty_base NUMERIC(20, 4) NOT NULL,
+  unit_cost NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  total_cost NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  balance_qty_after NUMERIC(20, 4) NOT NULL DEFAULT 0.0000,
+  balance_value_after NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  avg_cost_after NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  catatan TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID
+);
+
+CREATE INDEX IF NOT EXISTS idx_stock_movements_wh_mat ON stock_movements (warehouse_id, material_id, created_at);
+
+CREATE TABLE IF NOT EXISTS stock_fifo_layers (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  warehouse_id UUID NOT NULL REFERENCES warehouses(id) ON DELETE CASCADE,
+  material_id UUID NOT NULL REFERENCES master_materials(id) ON DELETE CASCADE,
+  movement_id UUID NOT NULL REFERENCES stock_movements(id) ON DELETE CASCADE,
+  received_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  qty_initial NUMERIC(20, 4) NOT NULL,
+  qty_remaining NUMERIC(20, 4) NOT NULL,
+  unit_cost NUMERIC(20, 2) NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_fifo_layers_open ON stock_fifo_layers (warehouse_id, material_id, received_at) WHERE qty_remaining > 0;
+`,
+  },
+  {
+    version: '009_mr_pr_budget_control',
+    sql: `
+CREATE TABLE IF NOT EXISTS material_requests (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  nomor TEXT NOT NULL UNIQUE,
+  project_id UUID NOT NULL REFERENCES projects(id) ON DELETE RESTRICT,
+  warehouse_id UUID REFERENCES warehouses(id) ON DELETE SET NULL,
+  tanggal_dibutuhkan TIMESTAMPTZ NOT NULL,
+  lokasi_kirim TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'draft',
+  cancel_reason TEXT,
+  catatan TEXT,
+  is_sample BOOLEAN NOT NULL DEFAULT FALSE,
+  version INTEGER NOT NULL DEFAULT 1,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_by UUID
+);
+
+CREATE TABLE IF NOT EXISTS material_request_items (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  mr_id UUID NOT NULL REFERENCES material_requests(id) ON DELETE CASCADE,
+  material_id UUID REFERENCES master_materials(id) ON DELETE SET NULL,
+  wbs_item_id UUID REFERENCES wbs_items(id) ON DELETE SET NULL,
+  rab_item_id UUID REFERENCES rab_items(id) ON DELETE SET NULL,
+  uraian TEXT NOT NULL,
+  satuan TEXT NOT NULL,
+  qty NUMERIC(20, 4) NOT NULL DEFAULT 0.0000,
+  catatan TEXT
+);
+
+CREATE TABLE IF NOT EXISTS purchase_requests (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  nomor TEXT NOT NULL UNIQUE,
+  mr_id UUID REFERENCES material_requests(id) ON DELETE SET NULL,
+  project_id UUID REFERENCES projects(id) ON DELETE RESTRICT,
+  is_non_project_overhead BOOLEAN NOT NULL DEFAULT FALSE,
+  tanggal_dibutuhkan TIMESTAMPTZ NOT NULL,
+  total_estimasi NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  status TEXT NOT NULL DEFAULT 'draft',
+  cancel_reason TEXT,
+  catatan TEXT,
+  is_sample BOOLEAN NOT NULL DEFAULT FALSE,
+  version INTEGER NOT NULL DEFAULT 1,
+  locked_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_by UUID
+);
+
+CREATE TABLE IF NOT EXISTS purchase_request_items (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  pr_id UUID NOT NULL REFERENCES purchase_requests(id) ON DELETE CASCADE,
+  material_id UUID REFERENCES master_materials(id) ON DELETE SET NULL,
+  rab_item_id UUID REFERENCES rab_items(id) ON DELETE SET NULL,
+  kategori_biaya TEXT NOT NULL DEFAULT 'material',
+  uraian TEXT NOT NULL,
+  satuan TEXT NOT NULL,
+  qty NUMERIC(20, 4) NOT NULL DEFAULT 0.0000,
+  harga_estimasi NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  subtotal NUMERIC(20, 2) NOT NULL DEFAULT 0.00
+);
+
+CREATE TABLE IF NOT EXISTS budget_exceptions (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  nomor TEXT NOT NULL UNIQUE,
+  project_id UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  rab_item_id UUID REFERENCES rab_items(id) ON DELETE SET NULL,
+  kategori_biaya TEXT NOT NULL DEFAULT 'material',
+  ref_doc_type TEXT NOT NULL,
+  ref_doc_id TEXT NOT NULL,
+  nominal_kelebihan NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  alasan TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'menunggu',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_by UUID
+);
+`,
+  },
+  {
+    version: '010_rfq_po_nonpo',
+    sql: `
+CREATE TABLE IF NOT EXISTS rfqs (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  nomor TEXT NOT NULL UNIQUE,
+  pr_id UUID REFERENCES purchase_requests(id) ON DELETE SET NULL,
+  project_id UUID REFERENCES projects(id) ON DELETE SET NULL,
+  judul TEXT NOT NULL,
+  batas_penawaran TIMESTAMPTZ NOT NULL,
+  status TEXT NOT NULL DEFAULT 'draft',
+  selected_vendor_id UUID REFERENCES master_vendors(id) ON DELETE SET NULL,
+  decision_reason TEXT,
+  version INTEGER NOT NULL DEFAULT 1,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_by UUID
+);
+
+CREATE TABLE IF NOT EXISTS rfq_quotes (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  rfq_id UUID NOT NULL REFERENCES rfqs(id) ON DELETE CASCADE,
+  vendor_id UUID NOT NULL REFERENCES master_vendors(id) ON DELETE RESTRICT,
+  termin_bayar_hari INTEGER NOT NULL DEFAULT 30,
+  lead_time_hari INTEGER NOT NULL DEFAULT 7,
+  total_penawaran NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  catatan TEXT,
+  is_winner BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS rfq_quote_items (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  quote_id UUID NOT NULL REFERENCES rfq_quotes(id) ON DELETE CASCADE,
+  pr_item_id UUID REFERENCES purchase_request_items(id) ON DELETE SET NULL,
+  material_id UUID REFERENCES master_materials(id) ON DELETE SET NULL,
+  uraian TEXT NOT NULL,
+  satuan TEXT NOT NULL,
+  qty NUMERIC(20, 4) NOT NULL DEFAULT 0.0000,
+  harga_satuan NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  subtotal NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  is_winner BOOLEAN NOT NULL DEFAULT FALSE
+);
+
+CREATE TABLE IF NOT EXISTS purchase_orders (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  nomor TEXT NOT NULL UNIQUE,
+  root_po_id UUID,
+  version_number INTEGER NOT NULL DEFAULT 1,
+  pr_id UUID REFERENCES purchase_requests(id) ON DELETE SET NULL,
+  rfq_id UUID REFERENCES rfqs(id) ON DELETE SET NULL,
+  vendor_id UUID NOT NULL REFERENCES master_vendors(id) ON DELETE RESTRICT,
+  project_id UUID REFERENCES projects(id) ON DELETE RESTRICT,
+  warehouse_id UUID REFERENCES warehouses(id) ON DELETE SET NULL,
+  is_direct_to_project BOOLEAN NOT NULL DEFAULT FALSE,
+  alamat_kirim TEXT NOT NULL,
+  tanggal_kirim_janji TIMESTAMPTZ NOT NULL,
+  termin_bayar_hari INTEGER NOT NULL DEFAULT 30,
+  tax_id UUID REFERENCES master_taxes(id) ON DELETE SET NULL,
+  ppn_percent NUMERIC(10, 4) NOT NULL DEFAULT 0.0000,
+  pph_percent NUMERIC(10, 4) NOT NULL DEFAULT 0.0000,
+  diskon NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  ongkos_kirim NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  subtotal NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  nilai_ppn NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  nilai_pph NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  grand_total NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  status TEXT NOT NULL DEFAULT 'draft',
+  cancel_reason TEXT,
+  revision_reason TEXT,
+  catatan TEXT,
+  syarat TEXT,
+  is_sample BOOLEAN NOT NULL DEFAULT FALSE,
+  version INTEGER NOT NULL DEFAULT 1,
+  locked_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_by UUID
+);
+
+CREATE TABLE IF NOT EXISTS purchase_order_items (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  po_id UUID NOT NULL REFERENCES purchase_orders(id) ON DELETE CASCADE,
+  material_id UUID REFERENCES master_materials(id) ON DELETE SET NULL,
+  rab_item_id UUID REFERENCES rab_items(id) ON DELETE SET NULL,
+  kategori_biaya TEXT NOT NULL DEFAULT 'material',
+  uraian TEXT NOT NULL,
+  satuan TEXT NOT NULL,
+  qty_ordered NUMERIC(20, 4) NOT NULL DEFAULT 0.0000,
+  qty_received NUMERIC(20, 4) NOT NULL DEFAULT 0.0000,
+  harga_satuan NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  subtotal NUMERIC(20, 2) NOT NULL DEFAULT 0.00
+);
+
+CREATE TABLE IF NOT EXISTS non_po_purchases (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  nomor TEXT NOT NULL UNIQUE,
+  project_id UUID REFERENCES projects(id) ON DELETE RESTRICT,
+  warehouse_id UUID REFERENCES warehouses(id) ON DELETE SET NULL,
+  vendor_id UUID REFERENCES master_vendors(id) ON DELETE SET NULL,
+  is_direct_to_project BOOLEAN NOT NULL DEFAULT TRUE,
+  rab_item_id UUID REFERENCES rab_items(id) ON DELETE SET NULL,
+  kategori_biaya TEXT NOT NULL DEFAULT 'material',
+  material_id UUID REFERENCES master_materials(id) ON DELETE SET NULL,
+  uraian TEXT NOT NULL,
+  satuan TEXT NOT NULL DEFAULT 'unit',
+  qty NUMERIC(20, 4) NOT NULL DEFAULT 1.0000,
+  harga_satuan NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  total_nominal NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  alasan TEXT NOT NULL,
+  attachment_id UUID REFERENCES attachments(id) ON DELETE SET NULL,
+  status TEXT NOT NULL DEFAULT 'draft',
+  posted_at TIMESTAMPTZ,
+  version INTEGER NOT NULL DEFAULT 1,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_by UUID
+);
+`,
+  },
+  {
+    version: '011_grn_retur_transfer_issue_opname',
+    sql: `
+CREATE TABLE IF NOT EXISTS goods_receipts (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  nomor TEXT NOT NULL UNIQUE,
+  po_id UUID NOT NULL REFERENCES purchase_orders(id) ON DELETE RESTRICT,
+  warehouse_id UUID REFERENCES warehouses(id) ON DELETE SET NULL,
+  project_id UUID REFERENCES projects(id) ON DELETE SET NULL,
+  is_direct_to_project BOOLEAN NOT NULL DEFAULT FALSE,
+  surat_jalan_nomor TEXT NOT NULL,
+  tanggal_terima TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  status TEXT NOT NULL DEFAULT 'draft',
+  reversal_reason TEXT,
+  reversed_by_grn_id UUID,
+  catatan TEXT,
+  is_sample BOOLEAN NOT NULL DEFAULT FALSE,
+  version INTEGER NOT NULL DEFAULT 1,
+  posted_at TIMESTAMPTZ,
+  posted_by UUID,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_by UUID
+);
+
+CREATE TABLE IF NOT EXISTS goods_receipt_items (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  grn_id UUID NOT NULL REFERENCES goods_receipts(id) ON DELETE CASCADE,
+  po_item_id UUID NOT NULL REFERENCES purchase_order_items(id) ON DELETE RESTRICT,
+  material_id UUID REFERENCES master_materials(id) ON DELETE SET NULL,
+  rab_item_id UUID REFERENCES rab_items(id) ON DELETE SET NULL,
+  kategori_biaya TEXT NOT NULL DEFAULT 'material',
+  uraian TEXT NOT NULL,
+  satuan TEXT NOT NULL,
+  qty_received NUMERIC(20, 4) NOT NULL DEFAULT 0.0000,
+  qty_rejected NUMERIC(20, 4) NOT NULL DEFAULT 0.0000,
+  reject_reason TEXT,
+  harga_satuan NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  subtotal NUMERIC(20, 2) NOT NULL DEFAULT 0.00
+);
+
+CREATE TABLE IF NOT EXISTS vendor_returns (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  nomor TEXT NOT NULL UNIQUE,
+  grn_id UUID NOT NULL REFERENCES goods_receipts(id) ON DELETE RESTRICT,
+  vendor_id UUID NOT NULL REFERENCES master_vendors(id) ON DELETE RESTRICT,
+  warehouse_id UUID REFERENCES warehouses(id) ON DELETE SET NULL,
+  project_id UUID REFERENCES projects(id) ON DELETE SET NULL,
+  alasan TEXT NOT NULL,
+  total_nilai NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  status TEXT NOT NULL DEFAULT 'draft',
+  posted_at TIMESTAMPTZ,
+  version INTEGER NOT NULL DEFAULT 1,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID
+);
+
+CREATE TABLE IF NOT EXISTS vendor_return_items (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  return_id UUID NOT NULL REFERENCES vendor_returns(id) ON DELETE CASCADE,
+  grn_item_id UUID REFERENCES goods_receipt_items(id) ON DELETE SET NULL,
+  material_id UUID REFERENCES master_materials(id) ON DELETE SET NULL,
+  rab_item_id UUID REFERENCES rab_items(id) ON DELETE SET NULL,
+  kategori_biaya TEXT NOT NULL DEFAULT 'material',
+  uraian TEXT NOT NULL,
+  satuan TEXT NOT NULL,
+  qty NUMERIC(20, 4) NOT NULL DEFAULT 0.0000,
+  harga_satuan NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  subtotal NUMERIC(20, 2) NOT NULL DEFAULT 0.00
+);
+
+CREATE TABLE IF NOT EXISTS material_issues (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  nomor TEXT NOT NULL UNIQUE,
+  warehouse_id UUID NOT NULL REFERENCES warehouses(id) ON DELETE RESTRICT,
+  project_id UUID NOT NULL REFERENCES projects(id) ON DELETE RESTRICT,
+  wbs_item_id UUID REFERENCES wbs_items(id) ON DELETE SET NULL,
+  rab_item_id UUID REFERENCES rab_items(id) ON DELETE SET NULL,
+  tanggal_keluar TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  catatan TEXT,
+  total_nilai NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  status TEXT NOT NULL DEFAULT 'draft',
+  posted_at TIMESTAMPTZ,
+  version INTEGER NOT NULL DEFAULT 1,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID
+);
+
+CREATE TABLE IF NOT EXISTS material_issue_items (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  issue_id UUID NOT NULL REFERENCES material_issues(id) ON DELETE CASCADE,
+  material_id UUID NOT NULL REFERENCES master_materials(id) ON DELETE RESTRICT,
+  rab_item_id UUID REFERENCES rab_items(id) ON DELETE SET NULL,
+  uraian TEXT NOT NULL,
+  satuan TEXT NOT NULL,
+  qty NUMERIC(20, 4) NOT NULL DEFAULT 0.0000,
+  unit_cost NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  total_cost NUMERIC(20, 2) NOT NULL DEFAULT 0.00
+);
+
+CREATE TABLE IF NOT EXISTS stock_transfers (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  nomor TEXT NOT NULL UNIQUE,
+  from_warehouse_id UUID NOT NULL REFERENCES warehouses(id) ON DELETE RESTRICT,
+  to_warehouse_id UUID NOT NULL REFERENCES warehouses(id) ON DELETE RESTRICT,
+  status TEXT NOT NULL DEFAULT 'draft',
+  catatan TEXT,
+  shipped_at TIMESTAMPTZ,
+  received_at TIMESTAMPTZ,
+  version INTEGER NOT NULL DEFAULT 1,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID
+);
+
+CREATE TABLE IF NOT EXISTS stock_transfer_items (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  transfer_id UUID NOT NULL REFERENCES stock_transfers(id) ON DELETE CASCADE,
+  material_id UUID NOT NULL REFERENCES master_materials(id) ON DELETE RESTRICT,
+  uraian TEXT NOT NULL,
+  satuan TEXT NOT NULL,
+  qty_sent NUMERIC(20, 4) NOT NULL DEFAULT 0.0000,
+  qty_received NUMERIC(20, 4) NOT NULL DEFAULT 0.0000,
+  unit_cost NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  discrepancy_note TEXT
+);
+
+CREATE TABLE IF NOT EXISTS stock_opnames (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  nomor TEXT NOT NULL UNIQUE,
+  warehouse_id UUID NOT NULL REFERENCES warehouses(id) ON DELETE RESTRICT,
+  tanggal_opname TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  status TEXT NOT NULL DEFAULT 'draft',
+  catatan TEXT,
+  posted_at TIMESTAMPTZ,
+  version INTEGER NOT NULL DEFAULT 1,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID
+);
+
+CREATE TABLE IF NOT EXISTS stock_opname_items (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  opname_id UUID NOT NULL REFERENCES stock_opnames(id) ON DELETE CASCADE,
+  material_id UUID NOT NULL REFERENCES master_materials(id) ON DELETE RESTRICT,
+  uraian TEXT NOT NULL,
+  satuan TEXT NOT NULL,
+  system_qty NUMERIC(20, 4) NOT NULL DEFAULT 0.0000,
+  physical_qty NUMERIC(20, 4) NOT NULL DEFAULT 0.0000,
+  diff_qty NUMERIC(20, 4) NOT NULL DEFAULT 0.0000,
+  unit_cost NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  diff_value NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  catatan TEXT
+);
+`,
+  },
+  {
+    version: '012_cost_entries_and_outbox',
+    sql: `
+CREATE TABLE IF NOT EXISTS project_cost_entries (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  project_id UUID NOT NULL REFERENCES projects(id) ON DELETE RESTRICT,
+  rab_item_id UUID REFERENCES rab_items(id) ON DELETE SET NULL,
+  kategori_biaya TEXT NOT NULL DEFAULT 'material',
+  source_type TEXT NOT NULL,
+  source_id TEXT NOT NULL,
+  source_number TEXT NOT NULL,
+  jumlah NUMERIC(20, 2) NOT NULL,
+  tanggal TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  catatan TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID
+);
+
+CREATE INDEX IF NOT EXISTS idx_project_cost_entries_proj ON project_cost_entries (project_id, kategori_biaya);
+
+CREATE TABLE IF NOT EXISTS accounting_outbox (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  event_type TEXT NOT NULL,
+  source_doc_type TEXT NOT NULL,
+  source_doc_id TEXT NOT NULL,
+  source_doc_number TEXT NOT NULL,
+  payload_json JSONB NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  processed_at TIMESTAMPTZ
+);
+`,
+  },
 ]
 
 export const TENANT_SCHEMA_DDL = TENANT_MIGRATIONS.map((m) => m.sql).join('\n')
