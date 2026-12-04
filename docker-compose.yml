@@ -1,0 +1,22 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: krevia-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-krevia}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-krevia_secret}
+      POSTGRES_DB: ${POSTGRES_DB:-krevia_erp}
+    ports:
+      - '${POSTGRES_PORT:-5432}:5432'
+    volumes:
+      - krevia_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-krevia} -d ${POSTGRES_DB:-krevia_erp}']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  krevia_pgdata:
+    driver: local

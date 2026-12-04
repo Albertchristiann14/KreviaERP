@@ -1,0 +1,107 @@
+# Krevia ERP — Multi-Tenant SaaS Konstruksi (Fase 1 & Fase 2)
+
+Sistem ERP multi-tenant **Krevia** (*by Krevia Digital*) berbasis **Next.js 15 (App Router)**, **PostgreSQL (Schema-per-Tenant)**, **Drizzle ORM**, **Tailwind CSS**, dan **shadcn/ui** untuk perusahaan konstruksi.
+
+---
+
+## 1. Arsitektur Singkat
+
+- **Dua Aplikasi dalam Satu Codebase**:
+  - **Krevia Console** (`src/app/(console)/console/...`): panel khusus developer pada host `console.localhost:3000`.
+  - **Aplikasi Tenant** (`src/app/(tenant)/tenant/...`): workspace perusahaan pada host `<slug>.localhost:3000` atau domain kustom.
+  - [src/middleware.ts](file:///d:/Perkuliahan/Krevia/Krevia/src/middleware.ts) membaca header `Host`, memisahkan Console vs Tenant, dan menolak domain tidak dikenal atau tenant berstatus `dihentikan`.
+- **Isolasi Data Schema-per-Tenant (PostgreSQL)**:
+  - Schema `public` menyimpan **control plane** (`tenants`, `tenant_domains`, `plans`, `plan_modules`, `modules`, `module_features`, `tenant_modules`, `subscriptions`, `invoices`, `console_users`, `audit_logs`).
+  - Setiap perusahaan memiliki schema sendiri `tenant_<slug>` dengan pencatatan versi migrasi di tabel `schema_migrations`.
+  - Seluruh query tenant wajib melalui `withTenant(tenant, fn)` di [src/db/tenant-context.ts](file:///d:/Perkuliahan/Krevia/Krevia/src/db/tenant-context.ts) yang menjalankan `SET LOCAL search_path TO tenant_<slug>, public`.
+- **Penegakan Akses & Mutasi Server** ([src/lib/access.ts](file:///d:/Perkuliahan/Krevia/Krevia/src/lib/access.ts), [src/lib/mutate.ts](file:///d:/Perkuliahan/Krevia/Krevia/src/lib/mutate.ts)):
+  - `executeTenantMutation` mengeksekusi validasi sesi, `assertModuleAccess` (modul aktif global, paket/override, RBAC aksi, status `suspended`), validasi Zod, transaksi DB via `withTenant()`, dan penanganan `OptimisticLockError` (409) / `BusinessRuleError` (422).
+
+---
+
+## 2. Alur Kerja Fase 2 (Buat Proyek sampai RAB Disetujui)
+
+1. **Pengaturan Tenant & RBAC** (`/tenant/settings` & modul **Keamanan & Akses**):
+   - Lengkapi profil perusahaan (nama, NPWP, alamat, telepon, email) untuk kop surat PDF.
+   - Konfigurasi format penomoran otomatis (`{KODE}/{PERUSAHAAN}/{TAHUN}/{BULAN}/{URUT:4}`), template cetak RAB (`ringkas` / `rinci`, teks terbilang, urutan penandatangan), serta alur approval berjenjang nominal di modul **Workflow & Approval**.
+2. **Master Data Management**:
+   - Kelola Perusahaan/Cabang, Departemen, Jabatan, Customer/Owner, Vendor/Subkon, Material, Satuan, Kategori Biaya, Pajak (PPN/PPh dinamis tanpa hardcode), dan Rekening Bank — lengkap dengan impor Excel.
+3. **Pembuatan Proyek, WBS, Jadwal, & S-Curve** (modul **Project Management**):
+   - Buat proyek baru (kode otomatis, owner, nilai kontrak, periode, retensi, DP, PPN).
+   - Susun **WBS bertingkat** dengan validasi bobot anak total **100%** terhadap induknya, pantau **Gantt** + **Milestone**, dan input progres mingguan/bulanan yang otomatis menghitung **S-Curve** rencana vs realisasi.
+4. **Master Harga Dasar, AHSP, BOQ, & RAB** (modul **RAB & Estimasi Biaya**):
+   - Kelola **Master Harga Dasar** (bahan, upah, alat) dan susun **Master AHSP** (koefisien x harga dasar) dengan sumber referensi bebas (*Permen PUPR*, *SNI*, *Internal*).
+   - Buat dokumen **RAB** untuk proyek, isi item BOQ secara manual atau melalui **Import Wizard Fleksibel** (upload Excel/CSV, pemetaan kolom custom, deteksi header bagian, simpan template mapping).
+   - Hitung otomatis subtotal langsung, overhead & profit (%), PPN (%), pembulatan, bobot %, serta rekap per kategori biaya.
+5. **Pengajuan, Approval, Budget Terkunci, & Cetak**:
+   - Ajukan RAB ke **Inbox Approval**; approver menyetujui/mengembalikan/menolak sesuai jenjang nominal (mendukung delegasi).
+   - Setelah **Disetujui**, RAB otomatis berstatus **Budget Aktif Terkunci (`locked_at`)** dan tidak dapat diedit langsung (perubahan dilakukan lewat **Revisi RAB** versi baru + alasan + approval ulang).
+   - Cetak & ekspor RAB atau Ringkasan Proyek ke **PDF** (dengan kop perusahaan, terbilang, dan tanda tangan approver) maupun **Excel (.xlsx)**.
+
+---
+
+## 3. Keputusan Desain Penting
+
+- **Fixed-Point Financial Math (`NUMERIC(20,2)` & `NUMERIC(20,4)`)**: Seluruh kalkulasi uang dan koefisien menggunakan integer skala `100` / `10000` di [src/lib/decimal.ts](file:///d:/Perkuliahan/Krevia/Krevia/src/lib/decimal.ts) di sisi server (tidak pernah menggunakan `float` atau mempercayai total dari klien).
+- **Optimistic Locking (`version`)**: Dokumen proyek, progres, dan RAB memakai pengecekan `WHERE id = ... AND version = ...` untuk mencegah dua pengguna saling menimpa perubahan.
+- **Penomoran Anti-Race Condition**: `nextDocumentNumber()` di [src/lib/numbering.ts](file:///d:/Perkuliahan/Krevia/Krevia/src/lib/numbering.ts) mengunci baris `document_sequences` menggunakan `SELECT ... FOR UPDATE` dalam transaksi DB.
+- **Storage Provider Terabstraksi**: Lampiran file disimpan per tenant di disk lokal melalui interface `StorageProvider` ([src/lib/storage.ts](file:///d:/Perkuliahan/Krevia/Krevia/src/lib/storage.ts)) dengan validasi tipe, ukuran, dan kuota storage tenant agar mudah dipindahkan ke S3/R2.
+- **Import & Cetak Adaptif**: Format Excel/CSV klien yang beragam ditangani lewat column mapping yang dapat disimpan per tenant (`import_mapping_templates`), dan layout cetak PDF dikendalikan oleh `print_config`.
+
+---
+
+## 4. Langkah Menjalankan (Lokal)
+
+1. **Salin environment & install dependencies**:
+   ```powershell
+   copy .env.example .env
+   npm install
+   ```
+2. **Siapkan PostgreSQL** (via Docker `npm run db:up` atau PostgreSQL lokal di port `5432`), lalu jalankan migrasi & seed:
+   ```powershell
+   npm run db:migrate
+   npm run db:seed
+   npm run db:migrate:tenants
+   ```
+3. *(Opsional)* **Seed Data Contoh Konstruksi Realistis** (khusus tenant seed `bangunjaya`):
+   ```powershell
+   npm run db:seed:sample
+   ```
+4. **Jalankan Server Development**:
+   ```powershell
+   npm run dev
+   ```
+5. **Jalankan Pengujian**:
+   ```powershell
+   npm test                # Unit test Vitest (AHSP, RAB, WBS, penomoran, approval, RBAC/lock)
+   npm run typecheck       # TypeScript check
+   npm run test:isolation  # Integration test isolasi schema & akses modul (butuh DB aktif)
+   npm run test:fase2      # Integration test Fase 2: isolasi, izin, lock, RAB terkunci (butuh DB aktif)
+   ```
+
+---
+
+## 5. Daftar URL Lokal & Kredensial Dummy
+
+Browser modern otomatis me-resolve `*.localhost` tanpa perlu mengedit file `hosts`.
+
+| Aplikasi | URL Lokal | Email | Password |
+| :--- | :--- | :--- | :--- |
+| **Krevia Console (Developer)** | `http://console.localhost:3000` | `developer@krevia.id` | `Krevia123!` |
+| **PT Bangun Jaya Konstruksi** (`aktif`, Professional) | `http://bangunjaya.localhost:3000` | `admin@bangunjaya.test` | `Krevia123!` |
+| **PT Nusa Marga Persada** (`trial`, Starter + override Alat Berat) | `http://nusamarga.localhost:3000` | `admin@nusamarga.test` | `Krevia123!` |
+| **PT Mitra Teknik Utama** (`jatuh_tempo`, Enterprise) | `http://mitrateknik.localhost:3000` | `admin@mitrateknik.test` | `Krevia123!` |
+
+User peran lain per tenant juga tersedia: `pm@<slug>.test`, `finance@<slug>.test`, `site@<slug>.test` (password: `Krevia123!`).
+
+---
+
+## 6. Langkah Menuju Produksi VPS
+
+1. **Reverse Proxy & On-Demand TLS (Caddy)**:
+   - Gunakan **Caddy** di depan Next.js (`reverse_proxy localhost:3000`) dengan `on_demand_tls` yang memanggil endpoint verifikasi domain (`ask https://console.krevia.id/api/internal/resolve-tenant`).
+2. **Backup per Schema (`pg_dump -n`)**:
+   - Backup control plane: `pg_dump -n public $DATABASE_URL > backup_public.sql`
+   - Backup per perusahaan: `pg_dump -n tenant_bangunjaya $DATABASE_URL > backup_bangunjaya.sql`
+3. **Monitoring Storage & Migrasi ke Object Storage (S3 / Cloudflare R2 / MinIO)**:
+   - Implementasikan `StorageProvider` untuk S3-compatible bucket dengan prefix `<tenant_slug>/...` dan signed URL berjangka waktu.
