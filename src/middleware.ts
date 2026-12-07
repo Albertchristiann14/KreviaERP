@@ -1,6 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server'
 
-const PUBLIC_ASSET_PREFIXES = ['/_next', '/favicon.ico', '/krevia-logo.png', '/api']
+const PUBLIC_ASSET_PREFIXES = [
+  '/_next',
+  '/favicon.ico',
+  '/krevia-logo.png',
+  '/api',
+  '/sw.js',
+  '/manifest.webmanifest',
+]
 
 function isConsoleHost(hostHeader: string): boolean {
   const host = hostHeader.split(':')[0].trim().toLowerCase()

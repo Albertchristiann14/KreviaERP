@@ -2713,3 +2713,32 @@ export const subconAddendumItems = pgTable('subcon_addendum_items', {
     .notNull()
     .default('0.00'),
 })
+
+/* -------------------------------------------------------------------------- */
+/*  PWA Lapangan Offline-First & Sync Queue (Fase 6 - Tahap 1)                */
+/* -------------------------------------------------------------------------- */
+
+export const pwaSyncLogs = pgTable('pwa_sync_logs', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  clientId: uuid('client_id').notNull().unique(),
+  entityType: text('entity_type').notNull(),
+  entityId: uuid('entity_id'),
+  /** create | update | upload_photo */
+  action: text('action').notNull().default('create'),
+  deviceTimestamp: timestamp('device_timestamp', { withTimezone: true }).notNull(),
+  /** synced | conflict | failed */
+  status: text('status').notNull().default('synced'),
+  conflictReason: text('conflict_reason'),
+  payloadJson: jsonb('payload_json').$type<Record<string, unknown>>(),
+  actorId: uuid('actor_id'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
+export const pwaOfflineSettings = pgTable('pwa_offline_settings', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  offlineSessionMaxDays: integer('offline_session_max_days').notNull().default(7),
+  dataSaverDefault: boolean('data_saver_default').notNull().default(true),
+  maxPhotoWidthPx: integer('max_photo_width_px').notNull().default(1280),
+  photoQuality: numeric('photo_quality', { precision: 4, scale: 2 }).notNull().default('0.72'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+})

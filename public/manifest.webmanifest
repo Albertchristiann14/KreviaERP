@@ -1,0 +1,25 @@
+{
+  "name": "Krevia ERP Lapangan",
+  "short_name": "Krevia Field",
+  "description": "Aplikasi operasional lapangan offline-first untuk Laporan Harian, QC, K3, dan Alat Berat.",
+  "start_url": "/m",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "theme_color": "#0F2942",
+  "background_color": "#0F2942",
+  "icons": [
+    {
+      "src": "/krevia-logo.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/krevia-logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

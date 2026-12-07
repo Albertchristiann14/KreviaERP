@@ -2165,6 +2165,35 @@ CREATE TABLE IF NOT EXISTS subcon_addendum_items (
 );
 `,
   },
+  {
+    version: '026_pwa_sync_and_offline',
+    sql: `
+CREATE TABLE IF NOT EXISTS pwa_sync_logs (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  client_id UUID NOT NULL UNIQUE,
+  entity_type TEXT NOT NULL,
+  entity_id UUID,
+  action TEXT NOT NULL DEFAULT 'create',
+  device_timestamp TIMESTAMPTZ NOT NULL,
+  status TEXT NOT NULL DEFAULT 'synced',
+  conflict_reason TEXT,
+  payload_json JSONB,
+  actor_id UUID,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_pwa_sync_entity ON pwa_sync_logs (entity_type, entity_id);
+
+CREATE TABLE IF NOT EXISTS pwa_offline_settings (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  offline_session_max_days INTEGER NOT NULL DEFAULT 7,
+  data_saver_default BOOLEAN NOT NULL DEFAULT TRUE,
+  max_photo_width_px INTEGER NOT NULL DEFAULT 1280,
+  photo_quality NUMERIC(4, 2) NOT NULL DEFAULT 0.72,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+`,
+  },
 ]
 
 export const TENANT_SCHEMA_DDL = TENANT_MIGRATIONS.map((m) => m.sql).join('\n')
