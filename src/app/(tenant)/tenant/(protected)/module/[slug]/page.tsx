@@ -18,6 +18,7 @@ import { ProcurementHubView } from '@/components/krevia/modules/ProcurementHubVi
 import { FinanceHubView } from '@/components/krevia/modules/FinanceHubView'
 import { SubconHubView } from '@/components/krevia/modules/SubconHubView'
 import { TerminOwnerHubView } from '@/components/krevia/modules/TerminOwnerHubView'
+import { VariationOrderHubView } from '@/components/krevia/modules/VariationOrderHubView'
 import { Card } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 
@@ -66,6 +67,9 @@ export default async function ModuleHubPage({
   }
   if (module.slug === 'termin-penagihan-owner') {
     return <TerminOwnerHubView defaultTab="kontrak" />
+  }
+  if (module.slug === 'variation-order-addendum') {
+    return <VariationOrderHubView defaultTab="vo" />
   }
 
   const hub = MODULE_HUB_DATA[module.slug]

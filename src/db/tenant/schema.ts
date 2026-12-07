@@ -2549,3 +2549,167 @@ export const projectHandovers = pgTable('project_handovers', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   updatedBy: uuid('updated_by'),
 })
+
+/* -------------------------------------------------------------------------- */
+/*  Variation Order (VO) & Addendum Kontrak Owner/Subkon (Fase 5 - Tahap 6)   */
+/* -------------------------------------------------------------------------- */
+
+export const variationOrders = pgTable('variation_orders', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  nomor: text('nomor').notNull().unique(),
+  projectId: uuid('project_id')
+    .notNull()
+    .references(() => projects.id, { onDelete: 'restrict' }),
+  ownerContractId: uuid('owner_contract_id').references(() => ownerContracts.id, {
+    onDelete: 'set null',
+  }),
+  judul: text('judul').notNull(),
+  /** permintaan_owner | perubahan_desain | kondisi_lapangan | kesalahan_data */
+  pemicu: text('pemicu').notNull().default('permintaan_owner'),
+  /** owner_and_internal | owner_only | internal_only */
+  tipeVo: text('tipe_vo').notNull().default('owner_and_internal'),
+  uraian: text('uraian').notNull().default(''),
+  tanggalPengajuan: timestamp('tanggal_pengajuan', { withTimezone: true }).notNull().defaultNow(),
+  dampakWaktuHari: integer('dampak_waktu_hari').notNull().default(0),
+  deltaNilaiOwner: numeric('delta_nilai_owner', { precision: 20, scale: 2 })
+    .notNull()
+    .default('0.00'),
+  deltaBiayaRab: numeric('delta_biaya_rab', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  deltaMargin: numeric('delta_margin', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  nilaiDisepakati: numeric('nilai_disepakati', { precision: 20, scale: 2 }),
+  isWorkStarted: boolean('is_work_started').notNull().default(false),
+  /** draft | dievaluasi | diajukan_internal | disetujui_internal | diajukan_owner | negosiasi | disetujui_owner | ditolak_owner | addendum_diterbitkan */
+  status: text('status').notNull().default('draft'),
+  lockedAt: timestamp('locked_at', { withTimezone: true }),
+  approvedInternalBy: uuid('approved_internal_by'),
+  approvedInternalAt: timestamp('approved_internal_at', { withTimezone: true }),
+  approvedOwnerAt: timestamp('approved_owner_at', { withTimezone: true }),
+  catatan: text('catatan'),
+  isSample: boolean('is_sample').notNull().default(false),
+  version: integer('version').notNull().default(1),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdBy: uuid('created_by'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedBy: uuid('updated_by'),
+  deletedAt: timestamp('deleted_at', { withTimezone: true }),
+})
+
+export const variationOrderItems = pgTable('variation_order_items', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  voId: uuid('vo_id')
+    .notNull()
+    .references(() => variationOrders.id, { onDelete: 'cascade' }),
+  rabItemId: uuid('rab_item_id').references(() => rabItems.id, { onDelete: 'set null' }),
+  wbsItemId: uuid('wbs_item_id').references(() => wbsItems.id, { onDelete: 'set null' }),
+  /** tambah | kurang | ubah */
+  jenisPerubahan: text('jenis_perubahan').notNull().default('tambah'),
+  kode: text('kode').notNull().default(''),
+  uraian: text('uraian').notNull(),
+  satuan: text('satuan').notNull().default('ls'),
+  volumePerubahan: numeric('volume_perubahan', { precision: 20, scale: 4 })
+    .notNull()
+    .default('0.0000'),
+  hargaSatuanOwner: numeric('harga_satuan_owner', { precision: 20, scale: 2 })
+    .notNull()
+    .default('0.00'),
+  hargaSatuanBiaya: numeric('harga_satuan_biaya', { precision: 20, scale: 2 })
+    .notNull()
+    .default('0.00'),
+  subtotalOwner: numeric('subtotal_owner', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  subtotalBiaya: numeric('subtotal_biaya', { precision: 20, scale: 2 }).notNull().default('0.00'),
+})
+
+export const variationOrderNegotiations = pgTable('variation_order_negotiations', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  voId: uuid('vo_id')
+    .notNull()
+    .references(() => variationOrders.id, { onDelete: 'cascade' }),
+  tanggal: timestamp('tanggal', { withTimezone: true }).notNull().defaultNow(),
+  nilaiUsulanOwner: numeric('nilai_usulan_owner', { precision: 20, scale: 2 })
+    .notNull()
+    .default('0.00'),
+  nilaiDisepakati: numeric('nilai_disepakati', { precision: 20, scale: 2 }),
+  catatan: text('catatan').notNull(),
+  actorEmail: text('actor_email').notNull(),
+})
+
+export const ownerAddendums = pgTable('owner_addendums', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  nomor: text('nomor').notNull().unique(),
+  contractId: uuid('contract_id')
+    .notNull()
+    .references(() => ownerContracts.id, { onDelete: 'restrict' }),
+  projectId: uuid('project_id')
+    .notNull()
+    .references(() => projects.id, { onDelete: 'restrict' }),
+  voId: uuid('vo_id').references(() => variationOrders.id, { onDelete: 'set null' }),
+  addendumKe: integer('addendum_ke').notNull().default(1),
+  tanggalAddendum: timestamp('tanggal_addendum', { withTimezone: true }).notNull().defaultNow(),
+  nilaiPerubahan: numeric('nilai_perubahan', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  nilaiKontrakEfektifBaru: numeric('nilai_kontrak_efektif_baru', { precision: 20, scale: 2 })
+    .notNull()
+    .default('0.00'),
+  tambahanHari: integer('tambahan_hari').notNull().default(0),
+  tanggalSelesaiBaru: timestamp('tanggal_selesai_baru', { withTimezone: true }).notNull(),
+  draftRabId: uuid('draft_rab_id').references(() => rabDocuments.id, { onDelete: 'set null' }),
+  /** draft | menunggu_approval | disetujui | ditolak */
+  status: text('status').notNull().default('draft'),
+  lockedAt: timestamp('locked_at', { withTimezone: true }),
+  approvedBy: uuid('approved_by'),
+  approvedAt: timestamp('approved_at', { withTimezone: true }),
+  catatan: text('catatan'),
+  isSample: boolean('is_sample').notNull().default(false),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdBy: uuid('created_by'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedBy: uuid('updated_by'),
+})
+
+export const subconAddendums = pgTable('subcon_addendums', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  nomor: text('nomor').notNull().unique(),
+  contractId: uuid('contract_id')
+    .notNull()
+    .references(() => subconContracts.id, { onDelete: 'restrict' }),
+  projectId: uuid('project_id')
+    .notNull()
+    .references(() => projects.id, { onDelete: 'restrict' }),
+  voId: uuid('vo_id').references(() => variationOrders.id, { onDelete: 'set null' }),
+  addendumKe: integer('addendum_ke').notNull().default(1),
+  tanggalAddendum: timestamp('tanggal_addendum', { withTimezone: true }).notNull().defaultNow(),
+  nilaiPerubahan: numeric('nilai_perubahan', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  nilaiKontrakEfektifBaru: numeric('nilai_kontrak_efektif_baru', { precision: 20, scale: 2 })
+    .notNull()
+    .default('0.00'),
+  tambahanHari: integer('tambahan_hari').notNull().default(0),
+  tanggalSelesaiBaru: timestamp('tanggal_selesai_baru', { withTimezone: true }).notNull(),
+  alasan: text('alasan').notNull().default(''),
+  /** draft | menunggu_approval | disetujui | ditolak */
+  status: text('status').notNull().default('draft'),
+  lockedAt: timestamp('locked_at', { withTimezone: true }),
+  approvedBy: uuid('approved_by'),
+  approvedAt: timestamp('approved_at', { withTimezone: true }),
+  isSample: boolean('is_sample').notNull().default(false),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdBy: uuid('created_by'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedBy: uuid('updated_by'),
+})
+
+export const subconAddendumItems = pgTable('subcon_addendum_items', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  addendumId: uuid('addendum_id')
+    .notNull()
+    .references(() => subconAddendums.id, { onDelete: 'cascade' }),
+  contractItemId: uuid('contract_item_id').references(() => subconContractItems.id, {
+    onDelete: 'set null',
+  }),
+  uraian: text('uraian').notNull(),
+  volumePerubahan: numeric('volume_perubahan', { precision: 20, scale: 4 })
+    .notNull()
+    .default('0.0000'),
+  hargaSatuan: numeric('harga_satuan', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  subtotalPerubahan: numeric('subtotal_perubahan', { precision: 20, scale: 2 })
+    .notNull()
+    .default('0.00'),
+})

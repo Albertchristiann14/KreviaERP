@@ -2043,6 +2043,128 @@ CREATE TABLE IF NOT EXISTS project_handovers (
 );
 `,
   },
+  {
+    version: '025_variation_orders_addendums',
+    sql: `
+CREATE TABLE IF NOT EXISTS variation_orders (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  nomor TEXT NOT NULL UNIQUE,
+  project_id UUID NOT NULL REFERENCES projects(id) ON DELETE RESTRICT,
+  owner_contract_id UUID REFERENCES owner_contracts(id) ON DELETE SET NULL,
+  judul TEXT NOT NULL,
+  pemicu TEXT NOT NULL DEFAULT 'permintaan_owner',
+  tipe_vo TEXT NOT NULL DEFAULT 'owner_and_internal',
+  uraian TEXT NOT NULL DEFAULT '',
+  tanggal_pengajuan TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  dampak_waktu_hari INTEGER NOT NULL DEFAULT 0,
+  delta_nilai_owner NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  delta_biaya_rab NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  delta_margin NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  nilai_disepakati NUMERIC(20, 2),
+  is_work_started BOOLEAN NOT NULL DEFAULT FALSE,
+  status TEXT NOT NULL DEFAULT 'draft',
+  locked_at TIMESTAMPTZ,
+  approved_internal_by UUID,
+  approved_internal_at TIMESTAMPTZ,
+  approved_owner_at TIMESTAMPTZ,
+  catatan TEXT,
+  is_sample BOOLEAN NOT NULL DEFAULT FALSE,
+  version INTEGER NOT NULL DEFAULT 1,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_by UUID,
+  deleted_at TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS idx_vo_project ON variation_orders (project_id);
+
+CREATE TABLE IF NOT EXISTS variation_order_items (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  vo_id UUID NOT NULL REFERENCES variation_orders(id) ON DELETE CASCADE,
+  rab_item_id UUID REFERENCES rab_items(id) ON DELETE SET NULL,
+  wbs_item_id UUID REFERENCES wbs_items(id) ON DELETE SET NULL,
+  jenis_perubahan TEXT NOT NULL DEFAULT 'tambah',
+  kode TEXT NOT NULL DEFAULT '',
+  uraian TEXT NOT NULL,
+  satuan TEXT NOT NULL DEFAULT 'ls',
+  volume_perubahan NUMERIC(20, 4) NOT NULL DEFAULT 0.0000,
+  harga_satuan_owner NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  harga_satuan_biaya NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  subtotal_owner NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  subtotal_biaya NUMERIC(20, 2) NOT NULL DEFAULT 0.00
+);
+
+CREATE TABLE IF NOT EXISTS variation_order_negotiations (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  vo_id UUID NOT NULL REFERENCES variation_orders(id) ON DELETE CASCADE,
+  tanggal TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  nilai_usulan_owner NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  nilai_disepakati NUMERIC(20, 2),
+  catatan TEXT NOT NULL,
+  actor_email TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS owner_addendums (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  nomor TEXT NOT NULL UNIQUE,
+  contract_id UUID NOT NULL REFERENCES owner_contracts(id) ON DELETE RESTRICT,
+  project_id UUID NOT NULL REFERENCES projects(id) ON DELETE RESTRICT,
+  vo_id UUID REFERENCES variation_orders(id) ON DELETE SET NULL,
+  addendum_ke INTEGER NOT NULL DEFAULT 1,
+  tanggal_addendum TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  nilai_perubahan NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  nilai_kontrak_efektif_baru NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  tambahan_hari INTEGER NOT NULL DEFAULT 0,
+  tanggal_selesai_baru TIMESTAMPTZ NOT NULL,
+  draft_rab_id UUID REFERENCES rab_documents(id) ON DELETE SET NULL,
+  status TEXT NOT NULL DEFAULT 'draft',
+  locked_at TIMESTAMPTZ,
+  approved_by UUID,
+  approved_at TIMESTAMPTZ,
+  catatan TEXT,
+  is_sample BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_by UUID
+);
+
+CREATE TABLE IF NOT EXISTS subcon_addendums (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  nomor TEXT NOT NULL UNIQUE,
+  contract_id UUID NOT NULL REFERENCES subcon_contracts(id) ON DELETE RESTRICT,
+  project_id UUID NOT NULL REFERENCES projects(id) ON DELETE RESTRICT,
+  vo_id UUID REFERENCES variation_orders(id) ON DELETE SET NULL,
+  addendum_ke INTEGER NOT NULL DEFAULT 1,
+  tanggal_addendum TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  nilai_perubahan NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  nilai_kontrak_efektif_baru NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  tambahan_hari INTEGER NOT NULL DEFAULT 0,
+  tanggal_selesai_baru TIMESTAMPTZ NOT NULL,
+  alasan TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'draft',
+  locked_at TIMESTAMPTZ,
+  approved_by UUID,
+  approved_at TIMESTAMPTZ,
+  is_sample BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_by UUID
+);
+
+CREATE TABLE IF NOT EXISTS subcon_addendum_items (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  addendum_id UUID NOT NULL REFERENCES subcon_addendums(id) ON DELETE CASCADE,
+  contract_item_id UUID REFERENCES subcon_contract_items(id) ON DELETE SET NULL,
+  uraian TEXT NOT NULL,
+  volume_perubahan NUMERIC(20, 4) NOT NULL DEFAULT 0.0000,
+  harga_satuan NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  subtotal_perubahan NUMERIC(20, 2) NOT NULL DEFAULT 0.00
+);
+`,
+  },
 ]
 
 export const TENANT_SCHEMA_DDL = TENANT_MIGRATIONS.map((m) => m.sql).join('\n')

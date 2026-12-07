@@ -13,6 +13,7 @@ import {
   journalEntries,
   materialRequests,
   nonPoPurchases,
+  ownerAddendums,
   ownerBaps,
   ownerContracts,
   ownerDownPayments,
@@ -24,6 +25,7 @@ import {
   reimbursements,
   revenueRecognitions,
   stockOpnames,
+  subconAddendums,
   subconContracts,
   subconOpnames,
   subconPaymentCertificates,
@@ -31,6 +33,7 @@ import {
   subconRetentionReleases,
   tenantNotifications,
   tenantUserRoles,
+  variationOrders,
   vendorInvoices,
 } from '@/db/tenant/schema'
 import { recordAuditTrail } from './audit-trail'
@@ -485,6 +488,38 @@ export async function processApprovalAction(
           updatedAt: new Date(),
         })
         .where(eq(projectHandovers.id, req.entityId))
+    } else if (docTypeUpper === 'VARIATION_ORDER') {
+      await tdb
+        .update(variationOrders)
+        .set({
+          status: nextStatus === 'disetujui' ? 'disetujui_internal' : 'draft',
+          approvedInternalAt: nextStatus === 'disetujui' ? new Date() : null,
+          approvedInternalBy: nextStatus === 'disetujui' ? input.actorId : null,
+          updatedAt: new Date(),
+        })
+        .where(eq(variationOrders.id, req.entityId))
+    } else if (docTypeUpper === 'OWNER_ADDENDUM') {
+      await tdb
+        .update(ownerAddendums)
+        .set({
+          status: nextStatus === 'disetujui' ? 'disetujui' : nextStatus === 'ditolak' ? 'ditolak' : 'draft',
+          lockedAt: nextStatus === 'disetujui' ? new Date() : null,
+          approvedAt: nextStatus === 'disetujui' ? new Date() : null,
+          approvedBy: nextStatus === 'disetujui' ? input.actorId : null,
+          updatedAt: new Date(),
+        })
+        .where(eq(ownerAddendums.id, req.entityId))
+    } else if (docTypeUpper === 'SUBCON_ADDENDUM') {
+      await tdb
+        .update(subconAddendums)
+        .set({
+          status: nextStatus === 'disetujui' ? 'disetujui' : nextStatus === 'ditolak' ? 'ditolak' : 'draft',
+          lockedAt: nextStatus === 'disetujui' ? new Date() : null,
+          approvedAt: nextStatus === 'disetujui' ? new Date() : null,
+          approvedBy: nextStatus === 'disetujui' ? input.actorId : null,
+          updatedAt: new Date(),
+        })
+        .where(eq(subconAddendums.id, req.entityId))
     }
   }
 

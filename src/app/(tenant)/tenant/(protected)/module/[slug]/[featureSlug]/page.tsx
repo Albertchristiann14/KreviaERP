@@ -15,6 +15,7 @@ import { ProcurementHubView } from '@/components/krevia/modules/ProcurementHubVi
 import { FinanceHubView } from '@/components/krevia/modules/FinanceHubView'
 import { SubconHubView } from '@/components/krevia/modules/SubconHubView'
 import { TerminOwnerHubView } from '@/components/krevia/modules/TerminOwnerHubView'
+import { VariationOrderHubView } from '@/components/krevia/modules/VariationOrderHubView'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 
@@ -116,6 +117,15 @@ export default async function FeaturePlaceholderPage({
               ? 'billing'
               : 'kontrak'
     return <TerminOwnerHubView defaultTab={ownerTab} />
+  }
+  if (module.slug === 'variation-order-addendum') {
+    const voTab =
+      featureSlug === 'evaluasi-dampak'
+        ? 'evaluasi'
+        : featureSlug === 'addendum-kontrak'
+          ? 'addendum'
+          : 'vo'
+    return <VariationOrderHubView defaultTab={voTab} />
   }
   if (module.slug === 'purchase-procurement') {
     return (
