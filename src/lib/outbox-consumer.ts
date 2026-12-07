@@ -6,6 +6,7 @@ import {
   accountingOutbox,
   cashBankAccounts,
   customerInvoices,
+  equipmentPeriodicCharges,
   goodsReceiptItems,
   goodsReceipts,
   journalEntries,
@@ -646,6 +647,43 @@ async function resolveOutboxEventJournalSpec(
           debit: '0.00',
           kredit: amt,
           deskripsi: `Pelepasan Piutang Retensi ${rel.nomor}`,
+        },
+      ],
+    }
+  }
+
+  if (event.eventType === 'equipment_charge_posted') {
+    const [chg] = await tdb
+      .select()
+      .from(equipmentPeriodicCharges)
+      .where(eq(equipmentPeriodicCharges.id, event.sourceDocId))
+      .limit(1)
+    if (!chg) {
+      throw new BusinessRuleError(`Pembebanan alat ${event.sourceDocNumber} tidak ditemukan.`)
+    }
+
+    const bebanAlatAcc = requireMappedAccount(mappings, 'beban_alat')
+    const alokasiAlatAcc =
+      mappings.get('alokasi_alat_internal') ?? requireMappedAccount(mappings, 'beban_overhead')
+    const amt = normalizeMoney(chg.totalBiaya)
+
+    return {
+      tanggal: chg.postedAt ?? chg.periodeSelesai,
+      deskripsi: `Pembebanan Biaya Alat Periodik ${chg.nomor}`,
+      lines: [
+        {
+          accountId: bebanAlatAcc,
+          projectId: chg.projectId,
+          debit: amt,
+          kredit: '0.00',
+          deskripsi: `Beban Alat ${chg.nomor} (${chg.totalJamKerja} HM)`,
+        },
+        {
+          accountId: alokasiAlatAcc,
+          projectId: chg.projectId,
+          debit: '0.00',
+          kredit: amt,
+          deskripsi: `Alokasi / Pendapatan Internal Alat ${chg.nomor}`,
         },
       ],
     }

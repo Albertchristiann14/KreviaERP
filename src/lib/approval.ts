@@ -10,6 +10,7 @@ import {
   budgetExceptions,
   cashAdvances,
   cashBankTransactions,
+  equipmentPeriodicCharges,
   journalEntries,
   materialRequests,
   nonPoPurchases,
@@ -520,6 +521,13 @@ export async function processApprovalAction(
           updatedAt: new Date(),
         })
         .where(eq(subconAddendums.id, req.entityId))
+    } else if (docTypeUpper === 'EQUIPMENT_CHARGE') {
+      await tdb
+        .update(equipmentPeriodicCharges)
+        .set({
+          status: nextStatus === 'disetujui' ? 'disetujui' : nextStatus === 'ditolak' ? 'ditolak' : 'draft',
+        })
+        .where(eq(equipmentPeriodicCharges.id, req.entityId))
     }
   }
 

@@ -8,6 +8,7 @@ import {
   Fuel,
   Gauge,
   Plus,
+  Receipt,
   RefreshCw,
   UserCheck,
   Wrench,
@@ -102,6 +103,34 @@ interface MaintenanceItem {
   biayaJasa: string
   biayaSparepart: string
   totalBiaya: string
+  status: string
+}
+
+interface PeriodicChargeItem {
+  id: string
+  nomor: string
+  equipmentName: string
+  equipmentKode: string
+  projectName: string
+  periodeMulai: string
+  periodeSelesai: string
+  totalJamKerja: string
+  tarifJam: string
+  totalBiaya: string
+  status: string
+}
+
+interface VendorRentalItem {
+  id: string
+  nomor: string
+  equipmentName: string
+  vendorName: string
+  projectName: string
+  nomorKontrakSewa: string | null
+  tarifSewa: string
+  satuanSewa: string
+  totalPemakaian: string
+  totalTagihan: string
   status: string
 }
 
@@ -214,14 +243,38 @@ export function EquipmentHubView({
     biayaJasa: '0',
   })
 
+  const [chargesData, setChargesData] = useState<{
+    periodicCharges: PeriodicChargeItem[]
+    vendorRentals: VendorRentalItem[]
+  }>({ periodicCharges: [], vendorRentals: [] })
+
+  const [chargeForm, setChargeForm] = useState({
+    equipmentId: '',
+    projectId: '',
+    periodeMulai: new Date(new Date().getFullYear(), new Date().getMonth(), 1)
+      .toISOString()
+      .slice(0, 10),
+    periodeSelesai: new Date().toISOString().slice(0, 10),
+  })
+
   const loadData = useCallback(async () => {
     setLoading(true)
     setError(null)
     try {
-      const res = await fetch('/api/tenant/equipment')
+      const [res, chRes] = await Promise.all([
+        fetch('/api/tenant/equipment'),
+        fetch('/api/tenant/equipment/charges'),
+      ])
       if (!res.ok) throw new Error('Gagal memuat data alat berat.')
       const json: EquipmentResponse = await res.json()
       setData(json)
+      if (chRes.ok) {
+        const chJson = await chRes.json()
+        setChargesData({
+          periodicCharges: chJson.periodicCharges ?? [],
+          vendorRentals: chJson.vendorRentals ?? [],
+        })
+      }
       if (json.equipments.length > 0 && !opLogForm.equipmentId) {
         const firstEq = json.equipments[0]
         setOpLogForm((p) => ({
@@ -237,6 +290,11 @@ export function EquipmentHubView({
           hmSaatIsi: firstEq.hmSaatIni,
         }))
         setWoForm((p) => ({
+          ...p,
+          equipmentId: firstEq.id,
+          projectId: firstEq.lokasiProjectId ?? json.projects[0]?.id ?? '',
+        }))
+        setChargeForm((p) => ({
           ...p,
           equipmentId: firstEq.id,
           projectId: firstEq.lokasiProjectId ?? json.projects[0]?.id ?? '',
@@ -295,12 +353,35 @@ export function EquipmentHubView({
     }
   }
 
+  const submitChargeAction = async (
+    method: 'POST' | 'PATCH',
+    payload: Record<string, unknown>
+  ) => {
+    setSubmitting(true)
+    setError(null)
+    try {
+      const res = await fetch('/api/tenant/equipment/charges', {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+      const json = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(json.message || 'Gagal memproses biaya alat.')
+      await loadData()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal memproses biaya alat.')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
   const tabs: { key: EquipmentTabKey; label: string; icon: React.ReactNode }[] = [
     { key: 'alat', label: 'Master Alat & Lokasi', icon: <Construction className="h-4 w-4" /> },
     { key: 'jam-operasi', label: 'Jam Operasi (HM)', icon: <Gauge className="h-4 w-4" /> },
     { key: 'bbm', label: 'BBM & Efisiensi', icon: <Fuel className="h-4 w-4" /> },
     { key: 'operator', label: 'Operator & SIO', icon: <UserCheck className="h-4 w-4" /> },
     { key: 'maintenance', label: 'Maintenance & WO', icon: <Wrench className="h-4 w-4" /> },
+    { key: 'biaya', label: 'Biaya & Sewa Internal', icon: <Receipt className="h-4 w-4" /> },
   ]
 
   return (
@@ -1049,6 +1130,164 @@ export function EquipmentHubView({
                       </td>
                     </tr>
                   ))}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+        </div>
+      )}
+
+      {/* Tab 6: Biaya & Sewa Internal */}
+      {tab === 'biaya' && (
+        <div className="grid gap-6 lg:grid-cols-3">
+          <Card className="border-slate-200 p-4 lg:col-span-1">
+            <h3 className="mb-3 text-base font-semibold text-slate-900">
+              Buat Pembebanan Alat Periodik
+            </h3>
+            <p className="mb-3 text-xs text-slate-500">
+              Menghitung total jam operasi alat yang belum dibebankan x tarif internal alat (perlu
+              divalidasi akuntan untuk pemetaan akun biaya & alokasi alat).
+            </p>
+            <div className="space-y-3">
+              <select
+                className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                value={chargeForm.equipmentId}
+                onChange={(e) => setChargeForm({ ...chargeForm, equipmentId: e.target.value })}
+              >
+                <option value="">-- Pilih Alat --</option>
+                {data?.equipments.map((eq) => (
+                  <option key={eq.id} value={eq.id}>
+                    {eq.kode} - {eq.nama} ({fmtRp(eq.tarifSewaJam)}/HM)
+                  </option>
+                ))}
+              </select>
+              <select
+                className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                value={chargeForm.projectId}
+                onChange={(e) => setChargeForm({ ...chargeForm, projectId: e.target.value })}
+              >
+                <option value="">-- Pilih Proyek --</option>
+                {data?.projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.nama}
+                  </option>
+                ))}
+              </select>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="text-xs text-slate-500">Periode Mulai</label>
+                  <input
+                    type="date"
+                    className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                    value={chargeForm.periodeMulai}
+                    onChange={(e) =>
+                      setChargeForm({ ...chargeForm, periodeMulai: e.target.value })
+                    }
+                  />
+                </div>
+                <div>
+                  <label className="text-xs text-slate-500">Periode Selesai</label>
+                  <input
+                    type="date"
+                    className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                    value={chargeForm.periodeSelesai}
+                    onChange={(e) =>
+                      setChargeForm({ ...chargeForm, periodeSelesai: e.target.value })
+                    }
+                  />
+                </div>
+              </div>
+              <Button
+                className="w-full bg-[#0F2744] hover:bg-[#16365D]"
+                disabled={submitting || !chargeForm.equipmentId || !chargeForm.projectId}
+                onClick={() =>
+                  submitChargeAction('POST', {
+                    actionType: 'create_periodic_charge',
+                    ...chargeForm,
+                  })
+                }
+              >
+                Hitung & Buat Pembebanan
+              </Button>
+            </div>
+          </Card>
+
+          <Card className="border-slate-200 p-4 lg:col-span-2">
+            <h3 className="mb-3 text-base font-semibold text-slate-900">
+              Daftar Pembebanan Biaya Alat & Sewa Vendor
+            </h3>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
+                  <tr>
+                    <th className="py-2 pr-3">Nomor & Alat</th>
+                    <th className="py-2 pr-3">Proyek</th>
+                    <th className="py-2 pr-3">Jam x Tarif</th>
+                    <th className="py-2 pr-3">Total Biaya</th>
+                    <th className="py-2">Status & Aksi</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {chargesData.periodicCharges.map((c) => (
+                    <tr key={c.id}>
+                      <td className="py-2.5 pr-3">
+                        <div className="font-medium text-slate-900">
+                          {c.nomor} — {c.equipmentKode}
+                        </div>
+                        <div className="text-xs text-slate-500">
+                          {fmtDate(c.periodeMulai)} s/d {fmtDate(c.periodeSelesai)}
+                        </div>
+                      </td>
+                      <td className="py-2.5 pr-3">{c.projectName}</td>
+                      <td className="py-2.5 pr-3 text-xs">
+                        {c.totalJamKerja} HM x {fmtRp(c.tarifJam)}
+                      </td>
+                      <td className="py-2.5 pr-3 font-semibold">{fmtRp(c.totalBiaya)}</td>
+                      <td className="py-2.5 space-x-1">
+                        {c.status === 'draft' && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={submitting}
+                            onClick={() =>
+                              submitChargeAction('PATCH', {
+                                actionType: 'submit_charge',
+                                id: c.id,
+                              })
+                            }
+                          >
+                            Ajukan
+                          </Button>
+                        )}
+                        {(c.status === 'diajukan' || c.status === 'disetujui') && (
+                          <Button
+                            size="sm"
+                            className="bg-[#0F2744] hover:bg-[#16365D]"
+                            disabled={submitting}
+                            onClick={() =>
+                              submitChargeAction('PATCH', {
+                                actionType: 'approve_charge',
+                                id: c.id,
+                                decision: 'setuju',
+                              })
+                            }
+                          >
+                            Setujui & Posting
+                          </Button>
+                        )}
+                        {c.status === 'posted' && (
+                          <span className="text-xs font-semibold text-emerald-700">Posted</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                  {chargesData.periodicCharges.length === 0 && (
+                    <tr>
+                      <td colSpan={5} className="py-6 text-center text-slate-500">
+                        Belum ada pembebanan alat periodik.
+                      </td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
             </div>

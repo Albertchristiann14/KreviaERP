@@ -2777,6 +2777,58 @@ CREATE TABLE IF NOT EXISTS equipment_maintenances (
 );
 `,
   },
+  {
+    version: '032_equipment_cost_billing',
+    sql: `
+CREATE TABLE IF NOT EXISTS equipment_rate_histories (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  equipment_id UUID NOT NULL REFERENCES heavy_equipments(id) ON DELETE CASCADE,
+  tarif_jam NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  tarif_hari NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  berlaku_mulai TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  catatan TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID
+);
+
+CREATE TABLE IF NOT EXISTS equipment_periodic_charges (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  nomor TEXT NOT NULL UNIQUE,
+  equipment_id UUID NOT NULL REFERENCES heavy_equipments(id) ON DELETE RESTRICT,
+  project_id UUID NOT NULL REFERENCES projects(id) ON DELETE RESTRICT,
+  periode_mulai TIMESTAMPTZ NOT NULL,
+  periode_selesai TIMESTAMPTZ NOT NULL,
+  total_jam_kerja NUMERIC(12, 2) NOT NULL DEFAULT 0.00,
+  tarif_jam NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  total_biaya NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  status TEXT NOT NULL DEFAULT 'draft',
+  approval_request_id UUID,
+  posted_at TIMESTAMPTZ,
+  version INTEGER NOT NULL DEFAULT 1,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID
+);
+
+CREATE TABLE IF NOT EXISTS equipment_vendor_rentals (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  nomor TEXT NOT NULL UNIQUE,
+  equipment_id UUID NOT NULL REFERENCES heavy_equipments(id) ON DELETE RESTRICT,
+  vendor_id UUID NOT NULL REFERENCES master_vendors(id) ON DELETE RESTRICT,
+  project_id UUID NOT NULL REFERENCES projects(id) ON DELETE RESTRICT,
+  nomor_kontrak_sewa TEXT,
+  tanggal_mulai TIMESTAMPTZ NOT NULL,
+  tanggal_selesai TIMESTAMPTZ,
+  tarif_sewa NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  satuan_sewa TEXT NOT NULL DEFAULT 'jam',
+  total_pemakaian NUMERIC(12, 2) NOT NULL DEFAULT 0.00,
+  total_tagihan NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  status TEXT NOT NULL DEFAULT 'aktif',
+  catatan TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID
+);
+`,
+  },
 ]
 
 export const TENANT_SCHEMA_DDL = TENANT_MIGRATIONS.map((m) => m.sql).join('\n')

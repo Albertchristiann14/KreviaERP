@@ -3427,3 +3427,65 @@ export const equipmentMaintenances = pgTable('equipment_maintenances', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   createdBy: uuid('created_by'),
 })
+
+// --- FASE 6 TAHAP 7: BIAYA ALAT & SEWA INTERNAL ---
+
+export const equipmentRateHistories = pgTable('equipment_rate_histories', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  equipmentId: uuid('equipment_id')
+    .notNull()
+    .references(() => heavyEquipments.id, { onDelete: 'cascade' }),
+  tarifJam: numeric('tarif_jam', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  tarifHari: numeric('tarif_hari', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  berlakuMulai: timestamp('berlaku_mulai', { withTimezone: true }).notNull().defaultNow(),
+  catatan: text('catatan'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdBy: uuid('created_by'),
+})
+
+export const equipmentPeriodicCharges = pgTable('equipment_periodic_charges', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  nomor: text('nomor').notNull().unique(),
+  equipmentId: uuid('equipment_id')
+    .notNull()
+    .references(() => heavyEquipments.id, { onDelete: 'restrict' }),
+  projectId: uuid('project_id')
+    .notNull()
+    .references(() => projects.id, { onDelete: 'restrict' }),
+  periodeMulai: timestamp('periode_mulai', { withTimezone: true }).notNull(),
+  periodeSelesai: timestamp('periode_selesai', { withTimezone: true }).notNull(),
+  totalJamKerja: numeric('total_jam_kerja', { precision: 12, scale: 2 }).notNull().default('0.00'),
+  tarifJam: numeric('tarif_jam', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  totalBiaya: numeric('total_biaya', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  status: text('status').notNull().default('draft'),
+  approvalRequestId: uuid('approval_request_id'),
+  postedAt: timestamp('posted_at', { withTimezone: true }),
+  version: integer('version').notNull().default(1),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdBy: uuid('created_by'),
+})
+
+export const equipmentVendorRentals = pgTable('equipment_vendor_rentals', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  nomor: text('nomor').notNull().unique(),
+  equipmentId: uuid('equipment_id')
+    .notNull()
+    .references(() => heavyEquipments.id, { onDelete: 'restrict' }),
+  vendorId: uuid('vendor_id')
+    .notNull()
+    .references(() => masterVendors.id, { onDelete: 'restrict' }),
+  projectId: uuid('project_id')
+    .notNull()
+    .references(() => projects.id, { onDelete: 'restrict' }),
+  nomorKontrakSewa: text('nomor_kontrak_sewa'),
+  tanggalMulai: timestamp('tanggal_mulai', { withTimezone: true }).notNull(),
+  tanggalSelesai: timestamp('tanggal_selesai', { withTimezone: true }),
+  tarifSewa: numeric('tarif_sewa', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  satuanSewa: text('satuan_sewa').notNull().default('jam'),
+  totalPemakaian: numeric('total_pemakaian', { precision: 12, scale: 2 }).notNull().default('0.00'),
+  totalTagihan: numeric('total_tagihan', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  status: text('status').notNull().default('aktif'),
+  catatan: text('catatan'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdBy: uuid('created_by'),
+})
