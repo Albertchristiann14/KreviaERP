@@ -20,6 +20,7 @@ import { DailyReportHubView } from '@/components/krevia/modules/DailyReportHubVi
 import { ProjectDocsHubView } from '@/components/krevia/modules/ProjectDocsHubView'
 import { QcHubView } from '@/components/krevia/modules/QcHubView'
 import { HseHubView } from '@/components/krevia/modules/HseHubView'
+import { EquipmentHubView } from '@/components/krevia/modules/EquipmentHubView'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 
@@ -176,6 +177,21 @@ export default async function FeaturePlaceholderPage({
               ? 'pekerja'
               : 'insiden'
     return <HseHubView defaultTab={hseTab} />
+  }
+  if (module.slug === 'manajemen-alat-berat') {
+    const eqTab =
+      featureSlug === 'jam-operasi'
+        ? 'jam-operasi'
+        : featureSlug === 'bbm'
+          ? 'bbm'
+          : featureSlug === 'operator'
+            ? 'operator'
+            : featureSlug === 'maintenance-alat'
+              ? 'maintenance'
+              : featureSlug === 'biaya-sewa-internal'
+                ? 'biaya'
+                : 'alat'
+    return <EquipmentHubView defaultTab={eqTab} />
   }
   if (module.slug === 'purchase-procurement') {
     return (

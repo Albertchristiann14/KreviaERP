@@ -23,6 +23,7 @@ import { DailyReportHubView } from '@/components/krevia/modules/DailyReportHubVi
 import { ProjectDocsHubView } from '@/components/krevia/modules/ProjectDocsHubView'
 import { QcHubView } from '@/components/krevia/modules/QcHubView'
 import { HseHubView } from '@/components/krevia/modules/HseHubView'
+import { EquipmentHubView } from '@/components/krevia/modules/EquipmentHubView'
 import { Card } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 
@@ -86,6 +87,9 @@ export default async function ModuleHubPage({
   }
   if (module.slug === 'k3-konstruksi') {
     return <HseHubView defaultTab="insiden" />
+  }
+  if (module.slug === 'manajemen-alat-berat') {
+    return <EquipmentHubView defaultTab="alat" />
   }
 
   const hub = MODULE_HUB_DATA[module.slug]

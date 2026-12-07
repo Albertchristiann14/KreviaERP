@@ -3278,3 +3278,152 @@ export const hsePpeDistributions = pgTable('hse_ppe_distributions', {
   jadwalPeriksa: timestamp('jadwal_periksa', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 })
+
+// --- FASE 6 TAHAP 6: MANAJEMEN ALAT BERAT ---
+
+export const heavyEquipments = pgTable('heavy_equipments', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  kode: text('kode').notNull().unique(),
+  nama: text('nama').notNull(),
+  kategori: text('kategori').notNull(),
+  merek: text('merek'),
+  tipe: text('tipe'),
+  nomorSeri: text('nomor_seri'),
+  nomorPolisi: text('nomor_polisi'),
+  tahunBeli: integer('tahun_beli'),
+  kepemilikan: text('kepemilikan').notNull().default('milik_sendiri'),
+  vendorId: uuid('vendor_id').references(() => masterVendors.id, { onDelete: 'set null' }),
+  tarifSewaJam: numeric('tarif_sewa_jam', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  tarifSewaHari: numeric('tarif_sewa_hari', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  kapasitasTangki: numeric('kapasitas_tangki', { precision: 12, scale: 2 }).notNull().default('0.00'),
+  hmSaatIni: numeric('hm_saat_ini', { precision: 14, scale: 2 }).notNull().default('0.00'),
+  kmSaatIni: numeric('km_saat_ini', { precision: 14, scale: 2 }).notNull().default('0.00'),
+  intervalServisHm: numeric('interval_servis_hm', { precision: 12, scale: 2 }).notNull().default('250.00'),
+  hmServisTerakhir: numeric('hm_servis_terakhir', { precision: 14, scale: 2 }).notNull().default('0.00'),
+  batasKonsumsiBbm: numeric('batas_konsumsi_bbm', { precision: 10, scale: 2 }).notNull().default('0.00'),
+  lokasiProjectId: uuid('lokasi_project_id').references(() => projects.id, { onDelete: 'set null' }),
+  status: text('status').notNull().default('tersedia'),
+  dokumenStnkExp: timestamp('dokumen_stnk_exp', { withTimezone: true }),
+  dokumenKirExp: timestamp('dokumen_kir_exp', { withTimezone: true }),
+  dokumenSioAlatExp: timestamp('dokumen_sio_alat_exp', { withTimezone: true }),
+  fotoUrl: text('foto_url'),
+  version: integer('version').notNull().default(1),
+  deletedAt: timestamp('deleted_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdBy: uuid('created_by'),
+})
+
+export const equipmentAssignments = pgTable('equipment_assignments', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  equipmentId: uuid('equipment_id')
+    .notNull()
+    .references(() => heavyEquipments.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id')
+    .notNull()
+    .references(() => projects.id, { onDelete: 'restrict' }),
+  tanggalMulai: timestamp('tanggal_mulai', { withTimezone: true }).notNull().defaultNow(),
+  tanggalSelesai: timestamp('tanggal_selesai', { withTimezone: true }),
+  status: text('status').notNull().default('aktif'),
+  catatan: text('catatan'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdBy: uuid('created_by'),
+})
+
+export const equipmentOperators = pgTable('equipment_operators', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  kode: text('kode').notNull().unique(),
+  nama: text('nama').notNull(),
+  nik: text('nik'),
+  noHp: text('no_hp'),
+  nomorSio: text('nomor_sio'),
+  jenisAlatSio: text('jenis_alat_sio'),
+  sioBerlakuSampai: timestamp('sio_berlaku_sampai', { withTimezone: true }),
+  status: text('status').notNull().default('aktif'),
+  assignedEquipmentId: uuid('assigned_equipment_id').references(() => heavyEquipments.id, {
+    onDelete: 'set null',
+  }),
+  deletedAt: timestamp('deleted_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdBy: uuid('created_by'),
+})
+
+export const equipmentOperationLogs = pgTable('equipment_operation_logs', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  clientId: text('client_id').unique(),
+  equipmentId: uuid('equipment_id')
+    .notNull()
+    .references(() => heavyEquipments.id, { onDelete: 'restrict' }),
+  projectId: uuid('project_id')
+    .notNull()
+    .references(() => projects.id, { onDelete: 'restrict' }),
+  operatorId: uuid('operator_id').references(() => equipmentOperators.id, { onDelete: 'set null' }),
+  wbsItemId: uuid('wbs_item_id').references(() => wbsItems.id, { onDelete: 'set null' }),
+  tanggal: timestamp('tanggal', { withTimezone: true }).notNull().defaultNow(),
+  hmAwal: numeric('hm_awal', { precision: 14, scale: 2 }).notNull().default('0.00'),
+  hmAkhir: numeric('hm_akhir', { precision: 14, scale: 2 }).notNull().default('0.00'),
+  jamKerja: numeric('jam_kerja', { precision: 10, scale: 2 }).notNull().default('0.00'),
+  jamStandby: numeric('jam_standby', { precision: 10, scale: 2 }).notNull().default('0.00'),
+  jamBreakdown: numeric('jam_breakdown', { precision: 10, scale: 2 }).notNull().default('0.00'),
+  kmAwal: numeric('km_awal', { precision: 14, scale: 2 }).notNull().default('0.00'),
+  kmAkhir: numeric('km_akhir', { precision: 14, scale: 2 }).notNull().default('0.00'),
+  pekerjaan: text('pekerjaan').notNull(),
+  fotoHourmeterUrl: text('foto_hourmeter_url'),
+  anomaliHm: boolean('anomali_hm').notNull().default(false),
+  status: text('status').notNull().default('dicatat'),
+  catatan: text('catatan'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdBy: uuid('created_by'),
+})
+
+export const equipmentFuelLogs = pgTable('equipment_fuel_logs', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  clientId: text('client_id').unique(),
+  nomor: text('nomor').notNull().unique(),
+  equipmentId: uuid('equipment_id')
+    .notNull()
+    .references(() => heavyEquipments.id, { onDelete: 'restrict' }),
+  projectId: uuid('project_id')
+    .notNull()
+    .references(() => projects.id, { onDelete: 'restrict' }),
+  warehouseId: uuid('warehouse_id').references(() => warehouses.id, { onDelete: 'set null' }),
+  materialId: uuid('material_id').references(() => masterMaterials.id, { onDelete: 'set null' }),
+  materialIssueId: uuid('material_issue_id').references(() => materialIssues.id, { onDelete: 'set null' }),
+  tanggal: timestamp('tanggal', { withTimezone: true }).notNull().defaultNow(),
+  liter: numeric('liter', { precision: 12, scale: 2 }).notNull().default('0.00'),
+  hmSaatIsi: numeric('hm_saat_isi', { precision: 14, scale: 2 }).notNull().default('0.00'),
+  konsumsiLiterPerHm: numeric('konsumsi_liter_per_hm', { precision: 10, scale: 2 }).notNull().default('0.00'),
+  isAnomali: boolean('is_anomali').notNull().default(false),
+  biayaBbm: numeric('biaya_bbm', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  fotoDispenserUrl: text('foto_dispenser_url'),
+  catatan: text('catatan'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdBy: uuid('created_by'),
+})
+
+export const equipmentMaintenances = pgTable('equipment_maintenances', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  nomor: text('nomor').notNull().unique(),
+  equipmentId: uuid('equipment_id')
+    .notNull()
+    .references(() => heavyEquipments.id, { onDelete: 'restrict' }),
+  projectId: uuid('project_id').references(() => projects.id, { onDelete: 'set null' }),
+  jenis: text('jenis').notNull().default('preventive'),
+  tanggalLapor: timestamp('tanggal_lapor', { withTimezone: true }).notNull().defaultNow(),
+  tanggalSelesai: timestamp('tanggal_selesai', { withTimezone: true }),
+  hmSaatServis: numeric('hm_saat_servis', { precision: 14, scale: 2 }).notNull().default('0.00'),
+  deskripsi: text('deskripsi').notNull(),
+  vendorId: uuid('vendor_id').references(() => masterVendors.id, { onDelete: 'set null' }),
+  warehouseId: uuid('warehouse_id').references(() => warehouses.id, { onDelete: 'set null' }),
+  sparePartMaterialId: uuid('spare_part_material_id').references(() => masterMaterials.id, {
+    onDelete: 'set null',
+  }),
+  sparePartQty: numeric('spare_part_qty', { precision: 14, scale: 4 }).notNull().default('0.0000'),
+  materialIssueId: uuid('material_issue_id').references(() => materialIssues.id, { onDelete: 'set null' }),
+  biayaJasa: numeric('biaya_jasa', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  biayaSparepart: numeric('biaya_sparepart', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  totalBiaya: numeric('total_biaya', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  status: text('status').notNull().default('terbuka'),
+  version: integer('version').notNull().default(1),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdBy: uuid('created_by'),
+})

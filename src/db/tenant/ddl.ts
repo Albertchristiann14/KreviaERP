@@ -2644,6 +2644,139 @@ CREATE TABLE IF NOT EXISTS hse_ppe_distributions (
 );
 `,
   },
+  {
+    version: '031_heavy_equipment',
+    sql: `
+CREATE TABLE IF NOT EXISTS heavy_equipments (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  kode TEXT NOT NULL UNIQUE,
+  nama TEXT NOT NULL,
+  kategori TEXT NOT NULL,
+  merek TEXT,
+  tipe TEXT,
+  nomor_seri TEXT,
+  nomor_polisi TEXT,
+  tahun_beli INTEGER,
+  kepemilikan TEXT NOT NULL DEFAULT 'milik_sendiri',
+  vendor_id UUID REFERENCES master_vendors(id) ON DELETE SET NULL,
+  tarif_sewa_jam NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  tarif_sewa_hari NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  kapasitas_tangki NUMERIC(12, 2) NOT NULL DEFAULT 0.00,
+  hm_saat_ini NUMERIC(14, 2) NOT NULL DEFAULT 0.00,
+  km_saat_ini NUMERIC(14, 2) NOT NULL DEFAULT 0.00,
+  interval_servis_hm NUMERIC(12, 2) NOT NULL DEFAULT 250.00,
+  hm_servis_terakhir NUMERIC(14, 2) NOT NULL DEFAULT 0.00,
+  batas_konsumsi_bbm NUMERIC(10, 2) NOT NULL DEFAULT 0.00,
+  lokasi_project_id UUID REFERENCES projects(id) ON DELETE SET NULL,
+  status TEXT NOT NULL DEFAULT 'tersedia',
+  dokumen_stnk_exp TIMESTAMPTZ,
+  dokumen_kir_exp TIMESTAMPTZ,
+  dokumen_sio_alat_exp TIMESTAMPTZ,
+  foto_url TEXT,
+  version INTEGER NOT NULL DEFAULT 1,
+  deleted_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID
+);
+
+CREATE TABLE IF NOT EXISTS equipment_assignments (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  equipment_id UUID NOT NULL REFERENCES heavy_equipments(id) ON DELETE CASCADE,
+  project_id UUID NOT NULL REFERENCES projects(id) ON DELETE RESTRICT,
+  tanggal_mulai TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  tanggal_selesai TIMESTAMPTZ,
+  status TEXT NOT NULL DEFAULT 'aktif',
+  catatan TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID
+);
+
+CREATE TABLE IF NOT EXISTS equipment_operators (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  kode TEXT NOT NULL UNIQUE,
+  nama TEXT NOT NULL,
+  nik TEXT,
+  no_hp TEXT,
+  nomor_sio TEXT,
+  jenis_alat_sio TEXT,
+  sio_berlaku_sampai TIMESTAMPTZ,
+  status TEXT NOT NULL DEFAULT 'aktif',
+  assigned_equipment_id UUID REFERENCES heavy_equipments(id) ON DELETE SET NULL,
+  deleted_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID
+);
+
+CREATE TABLE IF NOT EXISTS equipment_operation_logs (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  client_id TEXT UNIQUE,
+  equipment_id UUID NOT NULL REFERENCES heavy_equipments(id) ON DELETE RESTRICT,
+  project_id UUID NOT NULL REFERENCES projects(id) ON DELETE RESTRICT,
+  operator_id UUID REFERENCES equipment_operators(id) ON DELETE SET NULL,
+  wbs_item_id UUID REFERENCES wbs_items(id) ON DELETE SET NULL,
+  tanggal TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  hm_awal NUMERIC(14, 2) NOT NULL DEFAULT 0.00,
+  hm_akhir NUMERIC(14, 2) NOT NULL DEFAULT 0.00,
+  jam_kerja NUMERIC(10, 2) NOT NULL DEFAULT 0.00,
+  jam_standby NUMERIC(10, 2) NOT NULL DEFAULT 0.00,
+  jam_breakdown NUMERIC(10, 2) NOT NULL DEFAULT 0.00,
+  km_awal NUMERIC(14, 2) NOT NULL DEFAULT 0.00,
+  km_akhir NUMERIC(14, 2) NOT NULL DEFAULT 0.00,
+  pekerjaan TEXT NOT NULL,
+  foto_hourmeter_url TEXT,
+  anomali_hm BOOLEAN NOT NULL DEFAULT FALSE,
+  status TEXT NOT NULL DEFAULT 'dicatat',
+  catatan TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID
+);
+
+CREATE TABLE IF NOT EXISTS equipment_fuel_logs (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  client_id TEXT UNIQUE,
+  nomor TEXT NOT NULL UNIQUE,
+  equipment_id UUID NOT NULL REFERENCES heavy_equipments(id) ON DELETE RESTRICT,
+  project_id UUID NOT NULL REFERENCES projects(id) ON DELETE RESTRICT,
+  warehouse_id UUID REFERENCES warehouses(id) ON DELETE SET NULL,
+  material_id UUID REFERENCES master_materials(id) ON DELETE SET NULL,
+  material_issue_id UUID REFERENCES material_issues(id) ON DELETE SET NULL,
+  tanggal TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  liter NUMERIC(12, 2) NOT NULL DEFAULT 0.00,
+  hm_saat_isi NUMERIC(14, 2) NOT NULL DEFAULT 0.00,
+  konsumsi_liter_per_hm NUMERIC(10, 2) NOT NULL DEFAULT 0.00,
+  is_anomali BOOLEAN NOT NULL DEFAULT FALSE,
+  biaya_bbm NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  foto_dispenser_url TEXT,
+  catatan TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID
+);
+
+CREATE TABLE IF NOT EXISTS equipment_maintenances (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  nomor TEXT NOT NULL UNIQUE,
+  equipment_id UUID NOT NULL REFERENCES heavy_equipments(id) ON DELETE RESTRICT,
+  project_id UUID REFERENCES projects(id) ON DELETE SET NULL,
+  jenis TEXT NOT NULL DEFAULT 'preventive',
+  tanggal_lapor TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  tanggal_selesai TIMESTAMPTZ,
+  hm_saat_servis NUMERIC(14, 2) NOT NULL DEFAULT 0.00,
+  deskripsi TEXT NOT NULL,
+  vendor_id UUID REFERENCES master_vendors(id) ON DELETE SET NULL,
+  warehouse_id UUID REFERENCES warehouses(id) ON DELETE SET NULL,
+  spare_part_material_id UUID REFERENCES master_materials(id) ON DELETE SET NULL,
+  spare_part_qty NUMERIC(14, 4) NOT NULL DEFAULT 0.0000,
+  material_issue_id UUID REFERENCES material_issues(id) ON DELETE SET NULL,
+  biaya_jasa NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  biaya_sparepart NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  total_biaya NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  status TEXT NOT NULL DEFAULT 'terbuka',
+  version INTEGER NOT NULL DEFAULT 1,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID
+);
+`,
+  },
 ]
 
 export const TENANT_SCHEMA_DDL = TENANT_MIGRATIONS.map((m) => m.sql).join('\n')

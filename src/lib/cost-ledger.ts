@@ -2,7 +2,7 @@ import type { TenantDb } from '@/db/tenant-context'
 import { accountingOutbox, projectCostEntries } from '@/db/tenant/schema'
 import { normalizeMoney, toNumber } from './decimal'
 
-export type CostSourceType = 'grn' | 'grn_reversal' | 'retur' | 'pemakaian' | 'non_po'
+export type CostSourceType = 'grn' | 'grn_reversal' | 'retur' | 'pemakaian' | 'non_po' | 'pembebanan_alat'
 
 export async function recordProjectCostEntry(
   tdb: TenantDb,
