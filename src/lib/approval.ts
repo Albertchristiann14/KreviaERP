@@ -21,6 +21,8 @@ import {
   subconContracts,
   subconOpnames,
   subconPaymentCertificates,
+  subconPenalties,
+  subconRetentionReleases,
   tenantNotifications,
   tenantUserRoles,
   vendorInvoices,
@@ -390,6 +392,27 @@ export async function processApprovalAction(
           updatedAt: new Date(),
         })
         .where(eq(subconPaymentCertificates.id, req.entityId))
+    } else if (docTypeUpper === 'SUBCON_RETENTION_RELEASE') {
+      await tdb
+        .update(subconRetentionReleases)
+        .set({
+          status: nextStatus === 'disetujui' ? 'disetujui' : nextStatus === 'ditolak' ? 'ditolak' : 'draft',
+          lockedAt: nextStatus === 'disetujui' ? new Date() : null,
+          approvedAt: nextStatus === 'disetujui' ? new Date() : null,
+          approvedBy: nextStatus === 'disetujui' ? input.actorId : null,
+          updatedAt: new Date(),
+        })
+        .where(eq(subconRetentionReleases.id, req.entityId))
+    } else if (docTypeUpper === 'SUBCON_PENALTY') {
+      await tdb
+        .update(subconPenalties)
+        .set({
+          status: nextStatus === 'disetujui' ? 'disetujui' : nextStatus === 'ditolak' ? 'ditolak' : 'draft',
+          approvedAt: nextStatus === 'disetujui' ? new Date() : null,
+          approvedBy: nextStatus === 'disetujui' ? input.actorId : null,
+          updatedAt: new Date(),
+        })
+        .where(eq(subconPenalties.id, req.entityId))
     }
   }
 

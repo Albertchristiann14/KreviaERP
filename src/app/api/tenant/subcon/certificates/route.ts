@@ -1,13 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { and, desc, eq, ilike, isNull, or, sql } from 'drizzle-orm'
+import { and, desc, eq, ilike, inArray, isNull, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { withTenant } from '@/db/tenant-context'
 import {
   masterVendors,
+  materialIssues,
   projects,
   subconContracts,
   subconOpnames,
   subconPaymentCertificates,
+  subconPenalties,
   tenantProfiles,
 } from '@/db/tenant/schema'
 import { assertModuleAccess } from '@/lib/access'
@@ -230,14 +232,45 @@ export async function POST(req: NextRequest) {
         )
       }
 
+      // Tarik denda disetujui yang belum dipotong & free issue material yang belum ditagih
+      const openPenalties = await tdb
+        .select()
+        .from(subconPenalties)
+        .where(
+          and(
+            eq(subconPenalties.contractId, contract.id),
+            eq(subconPenalties.status, 'disetujui'),
+            isNull(subconPenalties.certificateId),
+          ),
+        )
+      const openFreeIssues = await tdb
+        .select()
+        .from(materialIssues)
+        .where(
+          and(
+            eq(materialIssues.chargeToSubconContractId, contract.id),
+            eq(materialIssues.status, 'posted'),
+            isNull(materialIssues.chargedCertificateId),
+          ),
+        )
+
+      let autoDenda = '0.00'
+      for (const p of openPenalties) autoDenda = addMoney(autoDenda, p.dendaFinal)
+      let autoMaterial = '0.00'
+      for (const fi of openFreeIssues) autoMaterial = addMoney(autoMaterial, fi.totalNilai)
+
+      const finalPotDenda = input.potonganDenda > 0 ? input.potonganDenda : toNumber(autoDenda)
+      const finalPotMaterial =
+        input.potonganMaterial > 0 ? input.potonganMaterial : toNumber(autoMaterial)
+
       const calc = calculateSubconPaymentCertificate({
         nilaiPekerjaanKumulatif: opname.nilaiKumulatif,
         nilaiPekerjaanSebelumnya: prevTotal,
         nilaiKontrakEfektif: contract.nilaiKontrakEfektif,
         uangMukaPct: contract.uangMukaPct,
         retensiPct: contract.retensiPct,
-        potonganDenda: input.potonganDenda,
-        potonganMaterial: input.potonganMaterial,
+        potonganDenda: finalPotDenda,
+        potonganMaterial: finalPotMaterial,
         potonganLain: input.potonganLain,
         ppnRatePct: contract.ppnRatePct,
         pphRatePct: contract.pphRatePct,
@@ -287,6 +320,29 @@ export async function POST(req: NextRequest) {
           updatedBy: session.userId,
         })
         .returning()
+
+      if (input.potonganDenda === 0 && openPenalties.length > 0) {
+        await tdb
+          .update(subconPenalties)
+          .set({ certificateId: created.id })
+          .where(
+            inArray(
+              subconPenalties.id,
+              openPenalties.map((p) => p.id),
+            ),
+          )
+      }
+      if (input.potonganMaterial === 0 && openFreeIssues.length > 0) {
+        await tdb
+          .update(materialIssues)
+          .set({ chargedCertificateId: created.id })
+          .where(
+            inArray(
+              materialIssues.id,
+              openFreeIssues.map((fi) => fi.id),
+            ),
+          )
+      }
 
       let finalStatus = created.status
       if (input.submitImmediately) {

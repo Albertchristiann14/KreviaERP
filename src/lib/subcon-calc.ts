@@ -10,6 +10,7 @@ import {
   subconContractItems,
   subconContracts,
   subconPaymentCertificates,
+  subconRetentionReleases,
   tenantProfiles,
   vendorInvoices,
 } from '@/db/tenant/schema'
@@ -506,6 +507,177 @@ export async function finalizeSubconTerminApproval(
       nilaiPpn: cert.nilaiPpn,
       nilaiPph: cert.nilaiPph,
       nilaiDibayar: cert.nilaiDibayar,
+    },
+    status: 'pending',
+  })
+}
+
+/**
+ * Menghitung denda keterlambatan subkon otomatis berdasarkan
+ * hari keterlambatan × (% denda per hari) × nilai kontrak efektif,
+ * dibatasi maksimal (% denda max) × nilai kontrak efektif.
+ */
+export function calculateSubconDelayPenalty(params: {
+  nilaiKontrakEfektif: string | number
+  tanggalRencanaSelesai: Date | string
+  tanggalRealisasi: Date | string
+  dendaPerHariPct: string | number
+  dendaMaxPct: string | number
+}): {
+  hariTerlambat: number
+  dendaOtomatis: string
+  dendaMaksimal: string
+} {
+  const rencana =
+    typeof params.tanggalRencanaSelesai === 'string'
+      ? new Date(params.tanggalRencanaSelesai)
+      : params.tanggalRencanaSelesai
+  const realisasi =
+    typeof params.tanggalRealisasi === 'string'
+      ? new Date(params.tanggalRealisasi)
+      : params.tanggalRealisasi
+
+  const diffMs = realisasi.getTime() - rencana.getTime()
+  const hariTerlambat = diffMs > 0 ? Math.ceil(diffMs / (1000 * 60 * 60 * 24)) : 0
+  if (hariTerlambat === 0) {
+    return {
+      hariTerlambat: 0,
+      dendaOtomatis: '0.00',
+      dendaMaksimal: mulMoneyPercent(params.nilaiKontrakEfektif, params.dendaMaxPct),
+    }
+  }
+
+  const perHari = mulMoneyPercent(params.nilaiKontrakEfektif, params.dendaPerHariPct)
+  const rawTotal = normalizeMoney(toNumber(perHari) * hariTerlambat)
+  const dendaMaksimal = mulMoneyPercent(params.nilaiKontrakEfektif, params.dendaMaxPct)
+  const dendaOtomatis =
+    toNumber(rawTotal) > toNumber(dendaMaksimal) ? dendaMaksimal : rawTotal
+
+  return { hariTerlambat, dendaOtomatis, dendaMaksimal }
+}
+
+/**
+ * Menghitung saldo retensi subkon:
+ * Saldo = Total Retensi Dipotong (termin disetujui) - Total Retensi Dicairkan (release disetujui)
+ */
+export async function getSubconRetentionBalance(
+  tdb: TenantDb,
+  contractId: string,
+): Promise<{
+  totalDipotong: string
+  totalDicairkan: string
+  saldoTersedia: string
+}> {
+  const certs = await tdb
+    .select({ potonganRetensi: subconPaymentCertificates.potonganRetensi })
+    .from(subconPaymentCertificates)
+    .where(
+      and(
+        eq(subconPaymentCertificates.contractId, contractId),
+        eq(subconPaymentCertificates.status, 'disetujui'),
+        isNull(subconPaymentCertificates.deletedAt),
+      ),
+    )
+
+  const releases = await tdb
+    .select({ nilaiPencairan: subconRetentionReleases.nilaiPencairan })
+    .from(subconRetentionReleases)
+    .where(
+      and(
+        eq(subconRetentionReleases.contractId, contractId),
+        eq(subconRetentionReleases.status, 'disetujui'),
+        isNull(subconRetentionReleases.deletedAt),
+      ),
+    )
+
+  const totalDipotong = sumMoney(certs.map((c) => c.potonganRetensi))
+  const totalDicairkan = sumMoney(releases.map((r) => r.nilaiPencairan))
+  const saldoTersedia = subMoney(totalDipotong, totalDicairkan)
+
+  return {
+    totalDipotong,
+    totalDicairkan,
+    saldoTersedia: toNumber(saldoTersedia) < 0 ? '0.00' : saldoTersedia,
+  }
+}
+
+/**
+ * Finalisasi Pencairan Retensi Subkon saat disetujui:
+ * 1. Membuat tagihan AP (vendor_invoices, isRetentionSubkon: true)
+ * 2. Mengantrekan event 'subcon_retention_released' ke accounting_outbox
+ */
+export async function finalizeSubconRetentionRelease(
+  tdb: TenantDb,
+  client: PoolClient,
+  releaseId: string,
+  actorId: string,
+): Promise<void> {
+  const [rel] = await tdb
+    .select()
+    .from(subconRetentionReleases)
+    .where(eq(subconRetentionReleases.id, releaseId))
+    .limit(1)
+  if (!rel || rel.vendorInvoiceId) return
+
+  const [profile] = await tdb.select().from(tenantProfiles).limit(1)
+  const invNomor = await nextDocumentNumber(client, {
+    docType: 'vendor_invoice',
+    defaultPrefix: 'INV',
+    companyCode: profile?.companyCode ?? 'KRV',
+    date: rel.tanggalPencairan,
+  })
+
+  const [createdInv] = await tdb
+    .insert(vendorInvoices)
+    .values({
+      nomor: invNomor,
+      vendorInvoiceNumber: rel.nomor,
+      vendorId: rel.vendorId,
+      projectId: rel.projectId,
+      tanggalInvoice: rel.tanggalPencairan,
+      tanggalJatuhTempo: rel.tanggalJatuhTempo,
+      ppnPercent: '0.0000',
+      pphPercent: '0.0000',
+      subtotal: rel.nilaiPencairan,
+      nilaiPpn: '0.00',
+      nilaiPph: '0.00',
+      uangMukaDipotong: '0.00',
+      totalTagihan: rel.nilaiPencairan,
+      paidAmount: '0.00',
+      sisaTagihan: rel.nilaiPencairan,
+      matchingStatus: 'cocok',
+      isRetentionSubkon: true,
+      status: 'disetujui',
+      isSample: rel.isSample,
+      createdBy: actorId,
+      updatedBy: actorId,
+    })
+    .returning()
+
+  await tdb
+    .update(subconRetentionReleases)
+    .set({
+      vendorInvoiceId: createdInv.id,
+      status: 'disetujui',
+      lockedAt: new Date(),
+      approvedAt: new Date(),
+      approvedBy: actorId,
+      updatedAt: new Date(),
+      updatedBy: actorId,
+    })
+    .where(eq(subconRetentionReleases.id, rel.id))
+
+  await tdb.insert(accountingOutbox).values({
+    eventType: 'subcon_retention_released',
+    sourceDocType: 'subcon_retention_release',
+    sourceDocId: rel.id,
+    sourceDocNumber: rel.nomor,
+    payloadJson: {
+      releaseId: rel.id,
+      vendorInvoiceId: createdInv.id,
+      projectId: rel.projectId,
+      vendorId: rel.vendorId,
+      nilaiPencairan: rel.nilaiPencairan,
     },
     status: 'pending',
   })

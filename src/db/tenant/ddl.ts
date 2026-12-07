@@ -1766,6 +1766,68 @@ CREATE TABLE IF NOT EXISTS subcon_payment_certificates (
 CREATE INDEX IF NOT EXISTS idx_subcon_cert_contract ON subcon_payment_certificates (contract_id);
 `,
   },
+  {
+    version: '022_subcon_retention_penalty_freeissue',
+    sql: `
+CREATE TABLE IF NOT EXISTS subcon_retention_releases (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  nomor TEXT NOT NULL UNIQUE,
+  contract_id UUID NOT NULL REFERENCES subcon_contracts(id) ON DELETE RESTRICT,
+  project_id UUID NOT NULL REFERENCES projects(id) ON DELETE RESTRICT,
+  vendor_id UUID NOT NULL REFERENCES master_vendors(id) ON DELETE RESTRICT,
+  tanggal_pencairan TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  tanggal_jatuh_tempo TIMESTAMPTZ NOT NULL,
+  nilai_pencairan NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  catatan TEXT,
+  vendor_invoice_id UUID REFERENCES vendor_invoices(id) ON DELETE SET NULL,
+  journal_id UUID REFERENCES journal_entries(id) ON DELETE SET NULL,
+  status TEXT NOT NULL DEFAULT 'draft',
+  locked_at TIMESTAMPTZ,
+  approved_by UUID,
+  approved_at TIMESTAMPTZ,
+  is_sample BOOLEAN NOT NULL DEFAULT FALSE,
+  version INTEGER NOT NULL DEFAULT 1,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_by UUID,
+  deleted_at TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS idx_subcon_ret_rel_contract ON subcon_retention_releases (contract_id);
+
+CREATE TABLE IF NOT EXISTS subcon_penalties (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  nomor TEXT NOT NULL UNIQUE,
+  contract_id UUID NOT NULL REFERENCES subcon_contracts(id) ON DELETE RESTRICT,
+  project_id UUID NOT NULL REFERENCES projects(id) ON DELETE RESTRICT,
+  vendor_id UUID NOT NULL REFERENCES master_vendors(id) ON DELETE RESTRICT,
+  tanggal_hitung TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  tanggal_rencana_selesai TIMESTAMPTZ NOT NULL,
+  tanggal_realisasi TIMESTAMPTZ NOT NULL,
+  hari_terlambat INTEGER NOT NULL DEFAULT 0,
+  denda_otomatis NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  denda_final NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  is_manual_override BOOLEAN NOT NULL DEFAULT FALSE,
+  alasan_penyesuaian TEXT,
+  certificate_id UUID REFERENCES subcon_payment_certificates(id) ON DELETE SET NULL,
+  status TEXT NOT NULL DEFAULT 'draft',
+  approved_by UUID,
+  approved_at TIMESTAMPTZ,
+  is_sample BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_by UUID
+);
+
+CREATE INDEX IF NOT EXISTS idx_subcon_penalties_contract ON subcon_penalties (contract_id);
+
+ALTER TABLE material_issues
+  ADD COLUMN IF NOT EXISTS charge_to_subcon_contract_id UUID REFERENCES subcon_contracts(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS charged_certificate_id UUID REFERENCES subcon_payment_certificates(id) ON DELETE SET NULL;
+`,
+  },
 ]
 
 export const TENANT_SCHEMA_DDL = TENANT_MIGRATIONS.map((m) => m.sql).join('\n')

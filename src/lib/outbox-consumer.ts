@@ -15,6 +15,7 @@ import {
   stockOpnameItems,
   stockOpnames,
   subconPaymentCertificates,
+  subconRetentionReleases,
   tenantNotifications,
   vendorInvoices,
   vendorReturnItems,
@@ -443,6 +444,43 @@ async function resolveOutboxEventJournalSpec(
     }
   }
 
+  if (event.eventType === 'subcon_retention_released') {
+    const [rel] = await tdb
+      .select()
+      .from(subconRetentionReleases)
+      .where(eq(subconRetentionReleases.id, event.sourceDocId))
+      .limit(1)
+    if (!rel) {
+      throw new BusinessRuleError(`Pencairan Retensi Subkon ${event.sourceDocNumber} tidak ditemukan.`)
+    }
+    const retensiSubkonAcc = requireMappedAccount(mappings, 'hutang_retensi_subkon')
+    const hutangUsahaAcc = requireMappedAccount(mappings, 'hutang_usaha')
+    const amt = normalizeMoney(rel.nilaiPencairan)
+
+    return {
+      tanggal: rel.tanggalPencairan,
+      deskripsi: `Pencairan Retensi Subkon ${rel.nomor}`,
+      lines: [
+        {
+          accountId: retensiSubkonAcc,
+          projectId: rel.projectId,
+          vendorId: rel.vendorId,
+          debit: amt,
+          kredit: '0.00',
+          deskripsi: `Pelepasan Retensi Subkon ${rel.nomor}`,
+        },
+        {
+          accountId: hutangUsahaAcc,
+          projectId: rel.projectId,
+          vendorId: rel.vendorId,
+          debit: '0.00',
+          kredit: amt,
+          deskripsi: `Hutang Pencairan Retensi ${rel.nomor}`,
+        },
+      ],
+    }
+  }
+
   throw new BusinessRuleError(`Event outbox "${event.eventType}" tidak didukung.`)
 }
 
@@ -534,6 +572,18 @@ export async function processSingleOutboxEvent(
         .update(subconPaymentCertificates)
         .set({ journalId: journal.id })
         .where(eq(subconPaymentCertificates.id, event.sourceDocId))
+      const payload = (event.payloadJson ?? {}) as { vendorInvoiceId?: string }
+      if (payload.vendorInvoiceId) {
+        await tdb
+          .update(vendorInvoices)
+          .set({ journalId: journal.id })
+          .where(eq(vendorInvoices.id, payload.vendorInvoiceId))
+      }
+    } else if (event.eventType === 'subcon_retention_released') {
+      await tdb
+        .update(subconRetentionReleases)
+        .set({ journalId: journal.id })
+        .where(eq(subconRetentionReleases.id, event.sourceDocId))
       const payload = (event.payloadJson ?? {}) as { vendorInvoiceId?: string }
       if (payload.vendorInvoiceId) {
         await tdb

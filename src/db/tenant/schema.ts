@@ -1133,6 +1133,8 @@ export const nonPoPurchases = pgTable('non_po_purchases', {
   /** draft | diajukan | disetujui | ditolak | dibatalkan */
   status: text('status').notNull().default('draft'),
   postedAt: timestamp('posted_at', { withTimezone: true }),
+  chargeToSubconContractId: uuid('charge_to_subcon_contract_id'),
+  chargedCertificateId: uuid('charged_certificate_id'),
   version: integer('version').notNull().default(1),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   createdBy: uuid('created_by'),
@@ -1206,6 +1208,8 @@ export const vendorReturns = pgTable('vendor_returns', {
   /** draft | posted */
   status: text('status').notNull().default('draft'),
   postedAt: timestamp('posted_at', { withTimezone: true }),
+  chargeToSubconContractId: uuid('charge_to_subcon_contract_id'),
+  chargedCertificateId: uuid('charged_certificate_id'),
   version: integer('version').notNull().default(1),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   createdBy: uuid('created_by'),
@@ -1254,6 +1258,8 @@ export const materialIssues = pgTable('material_issues', {
   /** draft | diajukan | disetujui | posted */
   status: text('status').notNull().default('draft'),
   postedAt: timestamp('posted_at', { withTimezone: true }),
+  chargeToSubconContractId: uuid('charge_to_subcon_contract_id'),
+  chargedCertificateId: uuid('charged_certificate_id'),
   version: integer('version').notNull().default(1),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   createdBy: uuid('created_by'),
@@ -2171,4 +2177,76 @@ export const subconPaymentCertificates = pgTable('subcon_payment_certificates', 
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   updatedBy: uuid('updated_by'),
   deletedAt: timestamp('deleted_at', { withTimezone: true }),
+})
+
+/* -------------------------------------------------------------------------- */
+/*  Retensi, Denda Keterlambatan & Free Issue Subkon (Fase 5 - Tahap 3)       */
+/* -------------------------------------------------------------------------- */
+
+export const subconRetentionReleases = pgTable('subcon_retention_releases', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  nomor: text('nomor').notNull().unique(),
+  contractId: uuid('contract_id')
+    .notNull()
+    .references(() => subconContracts.id, { onDelete: 'restrict' }),
+  projectId: uuid('project_id')
+    .notNull()
+    .references(() => projects.id, { onDelete: 'restrict' }),
+  vendorId: uuid('vendor_id')
+    .notNull()
+    .references(() => masterVendors.id, { onDelete: 'restrict' }),
+  tanggalPencairan: timestamp('tanggal_pencairan', { withTimezone: true }).notNull().defaultNow(),
+  tanggalJatuhTempo: timestamp('tanggal_jatuh_tempo', { withTimezone: true }).notNull(),
+  nilaiPencairan: numeric('nilai_pencairan', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  catatan: text('catatan'),
+  vendorInvoiceId: uuid('vendor_invoice_id').references(() => vendorInvoices.id, {
+    onDelete: 'set null',
+  }),
+  journalId: uuid('journal_id').references(() => journalEntries.id, { onDelete: 'set null' }),
+  /** draft | menunggu_approval | disetujui | ditolak */
+  status: text('status').notNull().default('draft'),
+  lockedAt: timestamp('locked_at', { withTimezone: true }),
+  approvedBy: uuid('approved_by'),
+  approvedAt: timestamp('approved_at', { withTimezone: true }),
+  isSample: boolean('is_sample').notNull().default(false),
+  version: integer('version').notNull().default(1),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdBy: uuid('created_by'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedBy: uuid('updated_by'),
+  deletedAt: timestamp('deleted_at', { withTimezone: true }),
+})
+
+export const subconPenalties = pgTable('subcon_penalties', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  nomor: text('nomor').notNull().unique(),
+  contractId: uuid('contract_id')
+    .notNull()
+    .references(() => subconContracts.id, { onDelete: 'restrict' }),
+  projectId: uuid('project_id')
+    .notNull()
+    .references(() => projects.id, { onDelete: 'restrict' }),
+  vendorId: uuid('vendor_id')
+    .notNull()
+    .references(() => masterVendors.id, { onDelete: 'restrict' }),
+  tanggalHitung: timestamp('tanggal_hitung', { withTimezone: true }).notNull().defaultNow(),
+  tanggalRencanaSelesai: timestamp('tanggal_rencana_selesai', { withTimezone: true }).notNull(),
+  tanggalRealisasi: timestamp('tanggal_realisasi', { withTimezone: true }).notNull(),
+  hariTerlambat: integer('hari_terlambat').notNull().default(0),
+  dendaOtomatis: numeric('denda_otomatis', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  dendaFinal: numeric('denda_final', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  isManualOverride: boolean('is_manual_override').notNull().default(false),
+  alasanPenyesuaian: text('alasan_penyesuaian'),
+  certificateId: uuid('certificate_id').references(() => subconPaymentCertificates.id, {
+    onDelete: 'set null',
+  }),
+  /** draft | menunggu_approval | disetujui | ditolak */
+  status: text('status').notNull().default('draft'),
+  approvedBy: uuid('approved_by'),
+  approvedAt: timestamp('approved_at', { withTimezone: true }),
+  isSample: boolean('is_sample').notNull().default(false),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdBy: uuid('created_by'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedBy: uuid('updated_by'),
 })

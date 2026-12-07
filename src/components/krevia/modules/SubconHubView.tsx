@@ -18,6 +18,7 @@ import { AttachmentPanel } from '@/components/krevia/AttachmentPanel'
 import { AuditHistoryTab } from '@/components/krevia/AuditHistoryTab'
 import { KpiCard } from '@/components/krevia/KpiCard'
 import { SubconOpnameSection, SubconTerminSection } from './SubconOpnameTerminSection'
+import { SubconRetentionPenaltySection } from './SubconRetentionPenaltySection'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -651,9 +652,7 @@ export function SubconHubView({
           <SubconTerminSection />
         </TabsContent>
         <TabsContent value="retensi">
-          <Card className="p-6 text-sm text-muted">
-            Menu <strong>Retensi, Denda Keterlambatan, &amp; Free Issue Material</strong> disiapkan pada Tahap 3.
-          </Card>
+          <SubconRetentionPenaltySection />
         </TabsContent>
       </Tabs>
 
