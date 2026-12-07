@@ -6,14 +6,21 @@ import {
   approvalFlows,
   approvalFlowSteps,
   approvalRequests,
+  apPayments,
   budgetExceptions,
+  cashAdvances,
+  cashBankTransactions,
+  journalEntries,
   materialRequests,
   nonPoPurchases,
   purchaseOrders,
   purchaseRequests,
+  reimbursements,
+  revenueRecognitions,
   stockOpnames,
   tenantNotifications,
   tenantUserRoles,
+  vendorInvoices,
 } from '@/db/tenant/schema'
 import { recordAuditTrail } from './audit-trail'
 import { toNumber } from './decimal'
@@ -294,6 +301,59 @@ export async function processApprovalAction(
           status: nextStatus === 'disetujui' ? 'disetujui' : 'draft',
         })
         .where(eq(stockOpnames.id, req.entityId))
+    } else if (docTypeUpper === 'JOURNAL_MANUAL') {
+      await tdb
+        .update(journalEntries)
+        .set({
+          status: nextStatus === 'disetujui' ? 'posted' : 'draft',
+          postedAt: nextStatus === 'disetujui' ? new Date() : null,
+          postedBy: nextStatus === 'disetujui' ? input.actorId : null,
+          updatedAt: new Date(),
+        })
+        .where(eq(journalEntries.id, req.entityId))
+    } else if (docTypeUpper === 'INVOICE_VENDOR') {
+      await tdb
+        .update(vendorInvoices)
+        .set({
+          status: nextStatus === 'disetujui' ? 'disetujui' : 'draft',
+          updatedAt: new Date(),
+        })
+        .where(eq(vendorInvoices.id, req.entityId))
+    } else if (docTypeUpper === 'AP_PAYMENT') {
+      await tdb
+        .update(apPayments)
+        .set({
+          status: nextStatus === 'disetujui' ? 'disetujui' : 'ditolak',
+        })
+        .where(eq(apPayments.id, req.entityId))
+    } else if (docTypeUpper === 'CASH_BANK_TX') {
+      await tdb
+        .update(cashBankTransactions)
+        .set({
+          status: nextStatus === 'disetujui' ? 'disetujui' : 'ditolak',
+        })
+        .where(eq(cashBankTransactions.id, req.entityId))
+    } else if (docTypeUpper === 'CASH_ADVANCE') {
+      await tdb
+        .update(cashAdvances)
+        .set({
+          status: nextStatus === 'disetujui' ? 'disetujui' : 'ditolak',
+        })
+        .where(eq(cashAdvances.id, req.entityId))
+    } else if (docTypeUpper === 'REIMBURSEMENT') {
+      await tdb
+        .update(reimbursements)
+        .set({
+          status: nextStatus === 'disetujui' ? 'disetujui' : 'ditolak',
+        })
+        .where(eq(reimbursements.id, req.entityId))
+    } else if (docTypeUpper === 'REVENUE_RECOGNITION') {
+      await tdb
+        .update(revenueRecognitions)
+        .set({
+          status: nextStatus === 'disetujui' ? 'disetujui' : 'ditolak',
+        })
+        .where(eq(revenueRecognitions.id, req.entityId))
     }
   }
 

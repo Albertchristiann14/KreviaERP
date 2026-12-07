@@ -1113,6 +1113,473 @@ CREATE TABLE IF NOT EXISTS accounting_outbox (
 );
 `,
   },
+  {
+    version: '013_finance_coa_periods_opening',
+    sql: `
+CREATE TABLE IF NOT EXISTS chart_of_accounts (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  kode TEXT NOT NULL UNIQUE,
+  nama TEXT NOT NULL,
+  parent_id UUID,
+  kategori TEXT NOT NULL,
+  normal_balance TEXT NOT NULL,
+  is_header BOOLEAN NOT NULL DEFAULT FALSE,
+  currency TEXT NOT NULL DEFAULT 'IDR',
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  is_sample BOOLEAN NOT NULL DEFAULT FALSE,
+  version INTEGER NOT NULL DEFAULT 1,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_by UUID,
+  deleted_at TIMESTAMPTZ
+);
+
+CREATE TABLE IF NOT EXISTS account_mappings (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  mapping_key TEXT NOT NULL UNIQUE,
+  label TEXT NOT NULL,
+  account_id UUID REFERENCES chart_of_accounts(id) ON DELETE SET NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_by UUID
+);
+
+CREATE TABLE IF NOT EXISTS accounting_periods (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  tahun INTEGER NOT NULL,
+  bulan INTEGER NOT NULL,
+  nama TEXT NOT NULL,
+  start_date TIMESTAMPTZ NOT NULL,
+  end_date TIMESTAMPTZ NOT NULL,
+  status TEXT NOT NULL DEFAULT 'terbuka',
+  closed_at TIMESTAMPTZ,
+  closed_by UUID,
+  reopened_at TIMESTAMPTZ,
+  reopened_by UUID,
+  reopen_reason TEXT,
+  UNIQUE (tahun, bulan)
+);
+
+CREATE TABLE IF NOT EXISTS finance_opening_balances (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  nomor TEXT NOT NULL UNIQUE,
+  tanggal TIMESTAMPTZ NOT NULL,
+  status TEXT NOT NULL DEFAULT 'draft',
+  total_debit NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  total_kredit NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  catatan TEXT,
+  posted_at TIMESTAMPTZ,
+  posted_by UUID,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID
+);
+
+CREATE TABLE IF NOT EXISTS finance_opening_balance_lines (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  opening_id UUID NOT NULL REFERENCES finance_opening_balances(id) ON DELETE CASCADE,
+  account_id UUID NOT NULL REFERENCES chart_of_accounts(id) ON DELETE RESTRICT,
+  project_id UUID REFERENCES projects(id) ON DELETE SET NULL,
+  vendor_id UUID REFERENCES master_vendors(id) ON DELETE SET NULL,
+  customer_id UUID REFERENCES master_customers(id) ON DELETE SET NULL,
+  debit NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  kredit NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  catatan TEXT
+);
+`,
+  },
+  {
+    version: '014_journal_engine',
+    sql: `
+CREATE TABLE IF NOT EXISTS journal_entries (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  nomor TEXT NOT NULL UNIQUE,
+  tanggal TIMESTAMPTZ NOT NULL,
+  period_id UUID REFERENCES accounting_periods(id) ON DELETE RESTRICT,
+  source_doc_type TEXT NOT NULL DEFAULT 'manual',
+  source_doc_id TEXT NOT NULL DEFAULT 'manual',
+  source_doc_number TEXT NOT NULL DEFAULT '-',
+  journal_type TEXT NOT NULL DEFAULT 'manual',
+  reversed_journal_id UUID,
+  reversal_reason TEXT,
+  deskripsi TEXT NOT NULL,
+  total_debit NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  total_kredit NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  status TEXT NOT NULL DEFAULT 'draft',
+  is_accrual_auto_reverse BOOLEAN NOT NULL DEFAULT FALSE,
+  auto_reverse_date TIMESTAMPTZ,
+  is_sample BOOLEAN NOT NULL DEFAULT FALSE,
+  version INTEGER NOT NULL DEFAULT 1,
+  posted_at TIMESTAMPTZ,
+  posted_by UUID,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_by UUID
+);
+
+CREATE INDEX IF NOT EXISTS idx_journal_entries_source ON journal_entries (source_doc_type, source_doc_id);
+CREATE INDEX IF NOT EXISTS idx_journal_entries_tanggal ON journal_entries (tanggal);
+
+CREATE TABLE IF NOT EXISTS journal_lines (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  journal_id UUID NOT NULL REFERENCES journal_entries(id) ON DELETE CASCADE,
+  account_id UUID NOT NULL REFERENCES chart_of_accounts(id) ON DELETE RESTRICT,
+  project_id UUID REFERENCES projects(id) ON DELETE SET NULL,
+  branch_id UUID REFERENCES master_branches(id) ON DELETE SET NULL,
+  department_id UUID REFERENCES master_departments(id) ON DELETE SET NULL,
+  vendor_id UUID REFERENCES master_vendors(id) ON DELETE SET NULL,
+  customer_id UUID REFERENCES master_customers(id) ON DELETE SET NULL,
+  debit NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  kredit NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  deskripsi TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_journal_lines_account ON journal_lines (account_id);
+CREATE INDEX IF NOT EXISTS idx_journal_lines_project ON journal_lines (project_id);
+
+CREATE TABLE IF NOT EXISTS recurring_journals (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  nama TEXT NOT NULL,
+  frekuensi TEXT NOT NULL DEFAULT 'bulanan',
+  next_run_date TIMESTAMPTZ NOT NULL,
+  lines_json JSONB NOT NULL,
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID
+);
+
+CREATE OR REPLACE FUNCTION fn_enforce_journal_immutability()
+RETURNS TRIGGER AS $$
+DECLARE
+  v_sum_debit NUMERIC(20,2);
+  v_sum_kredit NUMERIC(20,2);
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    IF OLD.status IN ('posted', 'reversed') THEN
+      RAISE EXCEPTION 'Jurnal yang sudah diposting bersifat immutable dan tidak boleh dihapus.';
+    END IF;
+    RETURN OLD;
+  END IF;
+
+  IF TG_OP = 'UPDATE' THEN
+    IF OLD.status IN ('posted', 'reversed') THEN
+      -- Hanya izinkan transisi status posted -> reversed tanpa mengubah angka/deskripsi
+      IF OLD.status = 'posted' AND NEW.status = 'reversed'
+         AND NEW.total_debit = OLD.total_debit
+         AND NEW.total_kredit = OLD.total_kredit
+         AND NEW.tanggal = OLD.tanggal THEN
+        RETURN NEW;
+      END IF;
+      RAISE EXCEPTION 'Jurnal yang sudah diposting bersifat immutable. Gunakan jurnal pembalik (reversal).';
+    END IF;
+
+    IF NEW.status = 'posted' THEN
+      SELECT COALESCE(SUM(debit), 0), COALESCE(SUM(kredit), 0)
+        INTO v_sum_debit, v_sum_kredit
+        FROM journal_lines
+        WHERE journal_id = NEW.id;
+      IF v_sum_debit <= 0 OR v_sum_debit <> v_sum_kredit OR NEW.total_debit <> v_sum_debit OR NEW.total_kredit <> v_sum_kredit THEN
+        RAISE EXCEPTION 'Jurnal tidak seimbang (Debit=% Kredit=%). Posting ditolak database.', v_sum_debit, v_sum_kredit;
+      END IF;
+    END IF;
+  END IF;
+
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_journal_entries_immutable ON journal_entries;
+CREATE TRIGGER trg_journal_entries_immutable
+  BEFORE UPDATE OR DELETE ON journal_entries
+  FOR EACH ROW EXECUTE FUNCTION fn_enforce_journal_immutability();
+
+CREATE OR REPLACE FUNCTION fn_enforce_journal_lines_immutability()
+RETURNS TRIGGER AS $$
+DECLARE
+  v_status TEXT;
+BEGIN
+  SELECT status INTO v_status FROM journal_entries WHERE id = COALESCE(OLD.journal_id, NEW.journal_id);
+  IF v_status IN ('posted', 'reversed') THEN
+    RAISE EXCEPTION 'Baris jurnal yang sudah diposting tidak boleh diubah atau dihapus.';
+  END IF;
+  IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_journal_lines_immutable ON journal_lines;
+CREATE TRIGGER trg_journal_lines_immutable
+  BEFORE INSERT OR UPDATE OR DELETE ON journal_lines
+  FOR EACH ROW EXECUTE FUNCTION fn_enforce_journal_lines_immutability();
+`,
+  },
+  {
+    version: '015_outbox_consumer',
+    sql: `
+ALTER TABLE accounting_outbox
+  ADD COLUMN IF NOT EXISTS journal_id UUID REFERENCES journal_entries(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS error_message TEXT,
+  ADD COLUMN IF NOT EXISTS retry_count INTEGER NOT NULL DEFAULT 0;
+`,
+  },
+  {
+    version: '016_account_payable',
+    sql: `
+CREATE TABLE IF NOT EXISTS cash_bank_accounts (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  kode TEXT NOT NULL UNIQUE,
+  nama TEXT NOT NULL,
+  tipe TEXT NOT NULL DEFAULT 'bank',
+  bank_name TEXT,
+  account_number TEXT,
+  coa_account_id UUID NOT NULL REFERENCES chart_of_accounts(id) ON DELETE RESTRICT,
+  project_id UUID REFERENCES projects(id) ON DELETE SET NULL,
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  is_sample BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID,
+  deleted_at TIMESTAMPTZ
+);
+
+CREATE TABLE IF NOT EXISTS vendor_invoices (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  nomor TEXT NOT NULL UNIQUE,
+  vendor_invoice_number TEXT NOT NULL,
+  faktur_pajak_nomor TEXT,
+  vendor_id UUID NOT NULL REFERENCES master_vendors(id) ON DELETE RESTRICT,
+  po_id UUID REFERENCES purchase_orders(id) ON DELETE SET NULL,
+  project_id UUID REFERENCES projects(id) ON DELETE SET NULL,
+  tanggal_invoice TIMESTAMPTZ NOT NULL,
+  tanggal_jatuh_tempo TIMESTAMPTZ NOT NULL,
+  ppn_percent NUMERIC(10, 4) NOT NULL DEFAULT 0.0000,
+  pph_percent NUMERIC(10, 4) NOT NULL DEFAULT 0.0000,
+  subtotal NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  nilai_ppn NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  nilai_pph NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  uang_muka_dipotong NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  price_variance NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  total_tagihan NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  paid_amount NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  sisa_tagihan NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  matching_status TEXT NOT NULL DEFAULT 'cocok',
+  is_retention_subkon BOOLEAN NOT NULL DEFAULT FALSE,
+  status TEXT NOT NULL DEFAULT 'draft',
+  journal_id UUID REFERENCES journal_entries(id) ON DELETE SET NULL,
+  cancel_reason TEXT,
+  is_sample BOOLEAN NOT NULL DEFAULT FALSE,
+  version INTEGER NOT NULL DEFAULT 1,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_by UUID
+);
+
+CREATE TABLE IF NOT EXISTS vendor_invoice_grns (
+  invoice_id UUID NOT NULL REFERENCES vendor_invoices(id) ON DELETE CASCADE,
+  grn_id UUID NOT NULL REFERENCES goods_receipts(id) ON DELETE RESTRICT,
+  PRIMARY KEY (invoice_id, grn_id)
+);
+
+CREATE TABLE IF NOT EXISTS vendor_invoice_items (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  invoice_id UUID NOT NULL REFERENCES vendor_invoices(id) ON DELETE CASCADE,
+  grn_item_id UUID REFERENCES goods_receipt_items(id) ON DELETE SET NULL,
+  uraian TEXT NOT NULL,
+  satuan TEXT NOT NULL,
+  qty NUMERIC(20, 4) NOT NULL DEFAULT 0.0000,
+  harga_satuan NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  subtotal NUMERIC(20, 2) NOT NULL DEFAULT 0.00
+);
+
+CREATE TABLE IF NOT EXISTS ap_payments (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  nomor TEXT NOT NULL UNIQUE,
+  vendor_id UUID NOT NULL REFERENCES master_vendors(id) ON DELETE RESTRICT,
+  cash_bank_account_id UUID NOT NULL REFERENCES cash_bank_accounts(id) ON DELETE RESTRICT,
+  tanggal_bayar TIMESTAMPTZ NOT NULL,
+  total_bayar NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  referensi_bank TEXT,
+  status TEXT NOT NULL DEFAULT 'draft',
+  journal_id UUID REFERENCES journal_entries(id) ON DELETE SET NULL,
+  is_sample BOOLEAN NOT NULL DEFAULT FALSE,
+  version INTEGER NOT NULL DEFAULT 1,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID
+);
+
+CREATE TABLE IF NOT EXISTS ap_payment_allocations (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  payment_id UUID NOT NULL REFERENCES ap_payments(id) ON DELETE CASCADE,
+  invoice_id UUID NOT NULL REFERENCES vendor_invoices(id) ON DELETE RESTRICT,
+  amount_allocated NUMERIC(20, 2) NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS vendor_debit_notes (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  nomor TEXT NOT NULL UNIQUE,
+  vendor_id UUID NOT NULL REFERENCES master_vendors(id) ON DELETE RESTRICT,
+  return_id UUID REFERENCES vendor_returns(id) ON DELETE SET NULL,
+  invoice_id UUID REFERENCES vendor_invoices(id) ON DELETE SET NULL,
+  nominal NUMERIC(20, 2) NOT NULL,
+  alasan TEXT NOT NULL,
+  journal_id UUID REFERENCES journal_entries(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID
+);
+`,
+  },
+  {
+    version: '017_cash_bank_advance_reconcile',
+    sql: `
+CREATE TABLE IF NOT EXISTS cash_bank_transactions (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  nomor TEXT NOT NULL UNIQUE,
+  tipe TEXT NOT NULL,
+  account_id UUID NOT NULL REFERENCES cash_bank_accounts(id) ON DELETE RESTRICT,
+  to_account_id UUID REFERENCES cash_bank_accounts(id) ON DELETE RESTRICT,
+  counter_coa_id UUID REFERENCES chart_of_accounts(id) ON DELETE SET NULL,
+  project_id UUID REFERENCES projects(id) ON DELETE SET NULL,
+  tanggal TIMESTAMPTZ NOT NULL,
+  nominal NUMERIC(20, 2) NOT NULL,
+  deskripsi TEXT NOT NULL,
+  attachment_id UUID REFERENCES attachments(id) ON DELETE SET NULL,
+  status TEXT NOT NULL DEFAULT 'draft',
+  journal_id UUID REFERENCES journal_entries(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID
+);
+
+CREATE TABLE IF NOT EXISTS cash_advances (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  nomor TEXT NOT NULL UNIQUE,
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+  project_id UUID REFERENCES projects(id) ON DELETE SET NULL,
+  cash_bank_account_id UUID REFERENCES cash_bank_accounts(id) ON DELETE SET NULL,
+  tanggal_pengajuan TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  nominal_pengajuan NUMERIC(20, 2) NOT NULL,
+  nominal_realisasi NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  selisih NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  keperluan TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'diajukan',
+  disburse_journal_id UUID REFERENCES journal_entries(id) ON DELETE SET NULL,
+  realize_journal_id UUID REFERENCES journal_entries(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID
+);
+
+CREATE TABLE IF NOT EXISTS reimbursements (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  nomor TEXT NOT NULL UNIQUE,
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+  project_id UUID REFERENCES projects(id) ON DELETE SET NULL,
+  expense_coa_id UUID NOT NULL REFERENCES chart_of_accounts(id) ON DELETE RESTRICT,
+  tanggal TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  nominal NUMERIC(20, 2) NOT NULL,
+  deskripsi TEXT NOT NULL,
+  attachment_id UUID REFERENCES attachments(id) ON DELETE SET NULL,
+  status TEXT NOT NULL DEFAULT 'diajukan',
+  journal_id UUID REFERENCES journal_entries(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID
+);
+
+CREATE TABLE IF NOT EXISTS bank_statement_lines (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  cash_bank_account_id UUID NOT NULL REFERENCES cash_bank_accounts(id) ON DELETE CASCADE,
+  tanggal TIMESTAMPTZ NOT NULL,
+  referensi TEXT,
+  deskripsi TEXT NOT NULL,
+  debit NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  kredit NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  matched_tx_id UUID REFERENCES cash_bank_transactions(id) ON DELETE SET NULL,
+  is_reconciled BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+`,
+  },
+  {
+    version: '018_account_receivable',
+    sql: `
+CREATE TABLE IF NOT EXISTS customer_invoices (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  nomor TEXT NOT NULL UNIQUE,
+  faktur_pajak_keluaran TEXT,
+  customer_id UUID NOT NULL REFERENCES master_customers(id) ON DELETE RESTRICT,
+  project_id UUID REFERENCES projects(id) ON DELETE SET NULL,
+  tanggal_invoice TIMESTAMPTZ NOT NULL,
+  tanggal_jatuh_tempo TIMESTAMPTZ NOT NULL,
+  ppn_percent NUMERIC(10, 4) NOT NULL DEFAULT 0.0000,
+  subtotal NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  nilai_ppn NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  total_tagihan NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  paid_amount NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  sisa_tagihan NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  is_retention_owner BOOLEAN NOT NULL DEFAULT FALSE,
+  status TEXT NOT NULL DEFAULT 'posted',
+  journal_id UUID REFERENCES journal_entries(id) ON DELETE SET NULL,
+  is_sample BOOLEAN NOT NULL DEFAULT FALSE,
+  version INTEGER NOT NULL DEFAULT 1,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID
+);
+
+CREATE TABLE IF NOT EXISTS customer_invoice_items (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  invoice_id UUID NOT NULL REFERENCES customer_invoices(id) ON DELETE CASCADE,
+  uraian TEXT NOT NULL,
+  satuan TEXT NOT NULL DEFAULT 'unit',
+  qty NUMERIC(20, 4) NOT NULL DEFAULT 1.0000,
+  harga_satuan NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  subtotal NUMERIC(20, 2) NOT NULL DEFAULT 0.00
+);
+
+CREATE TABLE IF NOT EXISTS ar_receipts (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  nomor TEXT NOT NULL UNIQUE,
+  customer_id UUID NOT NULL REFERENCES master_customers(id) ON DELETE RESTRICT,
+  cash_bank_account_id UUID NOT NULL REFERENCES cash_bank_accounts(id) ON DELETE RESTRICT,
+  tanggal_terima TIMESTAMPTZ NOT NULL,
+  total_diterima NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  pph_dipotong_customer NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  bukti_potong_nomor TEXT,
+  kelebihan_bayar NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  journal_id UUID REFERENCES journal_entries(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID
+);
+
+CREATE TABLE IF NOT EXISTS ar_receipt_allocations (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  receipt_id UUID NOT NULL REFERENCES ar_receipts(id) ON DELETE CASCADE,
+  invoice_id UUID NOT NULL REFERENCES customer_invoices(id) ON DELETE RESTRICT,
+  amount_allocated NUMERIC(20, 2) NOT NULL
+);
+`,
+  },
+  {
+    version: '019_revenue_recognition',
+    sql: `
+CREATE TABLE IF NOT EXISTS revenue_recognitions (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  nomor TEXT NOT NULL UNIQUE,
+  project_id UUID NOT NULL REFERENCES projects(id) ON DELETE RESTRICT,
+  periode_label TEXT NOT NULL,
+  metode TEXT NOT NULL DEFAULT 'physical_progress',
+  nilai_kontrak NUMERIC(20, 2) NOT NULL,
+  persen_progres NUMERIC(10, 4) NOT NULL,
+  pendapatan_kumulatif NUMERIC(20, 2) NOT NULL,
+  pendapatan_sebelumnya NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  pendapatan_periode_ini NUMERIC(20, 2) NOT NULL,
+  biaya_aktual NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  laba_kotor NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  status TEXT NOT NULL DEFAULT 'diajukan',
+  journal_id UUID REFERENCES journal_entries(id) ON DELETE SET NULL,
+  catatan TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID
+);
+`,
+  },
 ]
 
 export const TENANT_SCHEMA_DDL = TENANT_MIGRATIONS.map((m) => m.sql).join('\n')

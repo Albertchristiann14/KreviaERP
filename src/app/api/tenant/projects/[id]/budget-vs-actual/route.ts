@@ -7,6 +7,7 @@ import {
   purchaseOrders,
   rabDocuments,
   rabItems,
+  vendorInvoices,
 } from '@/db/tenant/schema'
 import { assertModuleAccess } from '@/lib/access'
 import { addMoney, mulQtyMoney, subMoney, subQty, toNumber } from '@/lib/decimal'
@@ -143,6 +144,12 @@ export async function GET(
     const totalCommitted = Array.from(committedByCat.values()).reduce((s, v) => s + toNumber(v), 0)
     const totalRealisasi = Array.from(realByCat.values()).reduce((s, v) => s + toNumber(v), 0)
 
+    const billedInvoices = await tdb
+      .select({ subtotal: vendorInvoices.subtotal })
+      .from(vendorInvoices)
+      .where(and(eq(vendorInvoices.projectId, projectId), eq(vendorInvoices.status, 'disetujui')))
+    const totalDitagih = billedInvoices.reduce((s, i) => s + toNumber(i.subtotal), 0)
+
     return {
       hasActiveRab: Boolean(activeRab),
       rabNomor: activeRab?.nomor ?? null,
@@ -150,6 +157,7 @@ export async function GET(
         budget: totalBudget,
         committed: Number(totalCommitted.toFixed(2)),
         realisasi: Number(totalRealisasi.toFixed(2)),
+        ditagih: Number(totalDitagih.toFixed(2)),
         sisa: Number((totalBudget - totalCommitted - totalRealisasi).toFixed(2)),
       },
       categories,

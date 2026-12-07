@@ -14,6 +14,7 @@ import {
 import { assertModuleAccess } from '@/lib/access'
 import { submitForApproval } from '@/lib/approval'
 import { recordAuditTrail } from '@/lib/audit-trail'
+import { emitAccountingOutbox } from '@/lib/cost-ledger'
 import { mulQtyMoney, normalizeQty, subQty, toNumber } from '@/lib/decimal'
 import { assertWarehouseAccess, recordStockMovement } from '@/lib/inventory-calc'
 import { BusinessRuleError, executeTenantMutation } from '@/lib/mutate'
@@ -230,6 +231,14 @@ export async function PATCH(req: NextRequest) {
         .set({ status: 'posted', postedAt: new Date() })
         .where(eq(stockOpnames.id, opname.id))
         .returning()
+
+      await emitAccountingOutbox(tdb, {
+        eventType: 'opname_posted',
+        sourceDocType: 'stock_opname',
+        sourceDocId: opname.id,
+        sourceDocNumber: opname.nomor,
+        payload: { warehouseId: opname.warehouseId },
+      })
 
       return { item: posted }
     },

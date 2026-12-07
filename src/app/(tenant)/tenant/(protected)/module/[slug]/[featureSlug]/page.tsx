@@ -12,6 +12,7 @@ import { RabDetailView } from '@/components/krevia/modules/RabDetailView'
 import { VendorManagementView } from '@/components/krevia/modules/VendorManagementView'
 import { InventoryHubView } from '@/components/krevia/modules/InventoryHubView'
 import { ProcurementHubView } from '@/components/krevia/modules/ProcurementHubView'
+import { FinanceHubView } from '@/components/krevia/modules/FinanceHubView'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 
@@ -102,6 +103,21 @@ export default async function FeaturePlaceholderPage({
         }
       />
     )
+  }
+  if (module.slug === 'finance') {
+    const finTab =
+      featureSlug === 'jurnal-posting'
+        ? 'jurnal'
+        : featureSlug === 'payable'
+          ? 'ap'
+          : featureSlug === 'cash-bank' || featureSlug === 'cash-advance-realization'
+            ? 'cash'
+            : featureSlug === 'receivable'
+              ? 'ar'
+              : featureSlug === 'laporan-keuangan'
+                ? 'reports'
+                : 'setup'
+    return <FinanceHubView defaultTab={finTab} />
   }
 
   const feature = module.features.find((f) => f.slug === featureSlug)

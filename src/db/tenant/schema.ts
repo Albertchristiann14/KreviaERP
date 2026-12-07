@@ -89,6 +89,16 @@ export const tenantUserInvitations = pgTable('user_invitations', {
   createdBy: uuid('created_by'),
 })
 
+
+
+
+
+
+
+
+
+
+
 export const tenantLoginHistory = pgTable('login_history', {
   id: serial('id').primaryKey(),
   userId: uuid('user_id').references(() => tenantUsers.id, { onDelete: 'cascade' }),
@@ -185,6 +195,16 @@ export const attachments = pgTable('attachments', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   createdBy: uuid('created_by'),
 })
+
+
+
+
+
+
+
+
+
+
 
 export const tenantNotifications = pgTable('notifications', {
   id: serial('id').primaryKey(),
@@ -563,6 +583,16 @@ export const projectMilestones = pgTable('project_milestones', {
   createdBy: uuid('created_by'),
 })
 
+
+
+
+
+
+
+
+
+
+
 /* -------------------------------------------------------------------------- */
 /*  RAB & Estimasi Biaya (Fase 2)                                             */
 /* -------------------------------------------------------------------------- */
@@ -700,6 +730,16 @@ export const importMappingTemplates = pgTable('import_mapping_templates', {
   createdBy: uuid('created_by'),
 })
 
+
+
+
+
+
+
+
+
+
+
 /* -------------------------------------------------------------------------- */
 /*  Vendor Management System (Fase 3)                                         */
 /* -------------------------------------------------------------------------- */
@@ -823,6 +863,16 @@ export const stockMovements = pgTable('stock_movements', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   createdBy: uuid('created_by'),
 })
+
+
+
+
+
+
+
+
+
+
 
 export const stockFifoLayers = pgTable('stock_fifo_layers', {
   id: uuid('id').defaultRandom().primaryKey(),
@@ -1161,6 +1211,16 @@ export const vendorReturns = pgTable('vendor_returns', {
   createdBy: uuid('created_by'),
 })
 
+
+
+
+
+
+
+
+
+
+
 export const vendorReturnItems = pgTable('vendor_return_items', {
   id: uuid('id').defaultRandom().primaryKey(),
   returnId: uuid('return_id')
@@ -1199,6 +1259,16 @@ export const materialIssues = pgTable('material_issues', {
   createdBy: uuid('created_by'),
 })
 
+
+
+
+
+
+
+
+
+
+
 export const materialIssueItems = pgTable('material_issue_items', {
   id: uuid('id').defaultRandom().primaryKey(),
   issueId: uuid('issue_id')
@@ -1234,6 +1304,16 @@ export const stockTransfers = pgTable('stock_transfers', {
   createdBy: uuid('created_by'),
 })
 
+
+
+
+
+
+
+
+
+
+
 export const stockTransferItems = pgTable('stock_transfer_items', {
   id: uuid('id').defaultRandom().primaryKey(),
   transferId: uuid('transfer_id')
@@ -1265,6 +1345,16 @@ export const stockOpnames = pgTable('stock_opnames', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   createdBy: uuid('created_by'),
 })
+
+
+
+
+
+
+
+
+
+
 
 export const stockOpnameItems = pgTable('stock_opname_items', {
   id: uuid('id').defaultRandom().primaryKey(),
@@ -1306,6 +1396,16 @@ export const projectCostEntries = pgTable('project_cost_entries', {
   createdBy: uuid('created_by'),
 })
 
+
+
+
+
+
+
+
+
+
+
 export const accountingOutbox = pgTable('accounting_outbox', {
   id: uuid('id').defaultRandom().primaryKey(),
   eventType: text('event_type').notNull(),
@@ -1315,6 +1415,522 @@ export const accountingOutbox = pgTable('accounting_outbox', {
   payloadJson: jsonb('payload_json').$type<Record<string, unknown>>().notNull(),
   /** pending | processed | failed */
   status: text('status').notNull().default('pending'),
+  journalId: uuid('journal_id'),
+  errorMessage: text('error_message'),
+  retryCount: integer('retry_count').notNull().default(0),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   processedAt: timestamp('processed_at', { withTimezone: true }),
+})
+
+/* -------------------------------------------------------------------------- */
+/*  Finance: COA, Pemetaan Akun, Periode Akuntansi, & Saldo Awal (Fase 4)     */
+/* -------------------------------------------------------------------------- */
+
+export const chartOfAccounts = pgTable('chart_of_accounts', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  kode: text('kode').notNull().unique(),
+  nama: text('nama').notNull(),
+  parentId: uuid('parent_id'),
+  /** aset | kewajiban | ekuitas | pendapatan | beban_pokok | beban_usaha */
+  kategori: text('kategori').notNull(),
+  /** debit | kredit */
+  normalBalance: text('normal_balance').notNull(),
+  isHeader: boolean('is_header').notNull().default(false),
+  currency: text('currency').notNull().default('IDR'),
+  isActive: boolean('is_active').notNull().default(true),
+  isSample: boolean('is_sample').notNull().default(false),
+  version: integer('version').notNull().default(1),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdBy: uuid('created_by'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedBy: uuid('updated_by'),
+  deletedAt: timestamp('deleted_at', { withTimezone: true }),
+})
+
+export const accountMappings = pgTable('account_mappings', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  mappingKey: text('mapping_key').notNull().unique(),
+  label: text('label').notNull(),
+  accountId: uuid('account_id').references(() => chartOfAccounts.id, { onDelete: 'set null' }),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedBy: uuid('updated_by'),
+})
+
+export const accountingPeriods = pgTable('accounting_periods', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  tahun: integer('tahun').notNull(),
+  bulan: integer('bulan').notNull(),
+  nama: text('nama').notNull(),
+  startDate: timestamp('start_date', { withTimezone: true }).notNull(),
+  endDate: timestamp('end_date', { withTimezone: true }).notNull(),
+  /** terbuka | tertutup */
+  status: text('status').notNull().default('terbuka'),
+  closedAt: timestamp('closed_at', { withTimezone: true }),
+  closedBy: uuid('closed_by'),
+  reopenedAt: timestamp('reopened_at', { withTimezone: true }),
+  reopenedBy: uuid('reopened_by'),
+  reopenReason: text('reopen_reason'),
+})
+
+export const financeOpeningBalances = pgTable('finance_opening_balances', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  nomor: text('nomor').notNull().unique(),
+  tanggal: timestamp('tanggal', { withTimezone: true }).notNull(),
+  /** draft | posted */
+  status: text('status').notNull().default('draft'),
+  totalDebit: numeric('total_debit', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  totalKredit: numeric('total_kredit', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  catatan: text('catatan'),
+  postedAt: timestamp('posted_at', { withTimezone: true }),
+  postedBy: uuid('posted_by'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdBy: uuid('created_by'),
+})
+
+
+
+
+
+
+
+
+
+
+
+export const financeOpeningBalanceLines = pgTable('finance_opening_balance_lines', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  openingId: uuid('opening_id')
+    .notNull()
+    .references(() => financeOpeningBalances.id, { onDelete: 'cascade' }),
+  accountId: uuid('account_id')
+    .notNull()
+    .references(() => chartOfAccounts.id, { onDelete: 'restrict' }),
+  projectId: uuid('project_id').references(() => projects.id, { onDelete: 'set null' }),
+  vendorId: uuid('vendor_id').references(() => masterVendors.id, { onDelete: 'set null' }),
+  customerId: uuid('customer_id').references(() => masterCustomers.id, { onDelete: 'set null' }),
+  debit: numeric('debit', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  kredit: numeric('kredit', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  catatan: text('catatan'),
+})
+
+/* -------------------------------------------------------------------------- */
+/*  Finance: Mesin Jurnal Double-Entry & Buku Besar (Fase 4)                  */
+/* -------------------------------------------------------------------------- */
+
+export const journalEntries = pgTable('journal_entries', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  nomor: text('nomor').notNull().unique(),
+  tanggal: timestamp('tanggal', { withTimezone: true }).notNull(),
+  periodId: uuid('period_id').references(() => accountingPeriods.id, { onDelete: 'restrict' }),
+  sourceDocType: text('source_doc_type').notNull().default('manual'),
+  sourceDocId: text('source_doc_id').notNull().default('manual'),
+  sourceDocNumber: text('source_doc_number').notNull().default('-'),
+  /** manual | otomatis | reversal | penutup | berulang */
+  journalType: text('journal_type').notNull().default('manual'),
+  reversedJournalId: uuid('reversed_journal_id'),
+  reversalReason: text('reversal_reason'),
+  deskripsi: text('deskripsi').notNull(),
+  totalDebit: numeric('total_debit', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  totalKredit: numeric('total_kredit', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  /** draft | diajukan | posted | reversed */
+  status: text('status').notNull().default('draft'),
+  isAccrualAutoReverse: boolean('is_accrual_auto_reverse').notNull().default(false),
+  autoReverseDate: timestamp('auto_reverse_date', { withTimezone: true }),
+  isSample: boolean('is_sample').notNull().default(false),
+  version: integer('version').notNull().default(1),
+  postedAt: timestamp('posted_at', { withTimezone: true }),
+  postedBy: uuid('posted_by'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdBy: uuid('created_by'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedBy: uuid('updated_by'),
+})
+
+export const journalLines = pgTable('journal_lines', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  journalId: uuid('journal_id')
+    .notNull()
+    .references(() => journalEntries.id, { onDelete: 'cascade' }),
+  accountId: uuid('account_id')
+    .notNull()
+    .references(() => chartOfAccounts.id, { onDelete: 'restrict' }),
+  projectId: uuid('project_id').references(() => projects.id, { onDelete: 'set null' }),
+  branchId: uuid('branch_id').references(() => masterBranches.id, { onDelete: 'set null' }),
+  departmentId: uuid('department_id').references(() => masterDepartments.id, { onDelete: 'set null' }),
+  vendorId: uuid('vendor_id').references(() => masterVendors.id, { onDelete: 'set null' }),
+  customerId: uuid('customer_id').references(() => masterCustomers.id, { onDelete: 'set null' }),
+  debit: numeric('debit', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  kredit: numeric('kredit', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  deskripsi: text('deskripsi'),
+})
+
+export const recurringJournals = pgTable('recurring_journals', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  nama: text('nama').notNull(),
+  frekuensi: text('frekuensi').notNull().default('bulanan'),
+  nextRunDate: timestamp('next_run_date', { withTimezone: true }).notNull(),
+  linesJson: jsonb('lines_json')
+    .$type<Array<{ accountId: string; debit: string; kredit: string; deskripsi?: string }>>()
+    .notNull(),
+  isActive: boolean('is_active').notNull().default(true),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdBy: uuid('created_by'),
+})
+
+
+
+
+
+
+
+
+
+
+
+/* -------------------------------------------------------------------------- */
+/*  Finance: Rekening Kas/Bank & Account Payable (Fase 4)                     */
+/* -------------------------------------------------------------------------- */
+
+export const cashBankAccounts = pgTable('cash_bank_accounts', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  kode: text('kode').notNull().unique(),
+  nama: text('nama').notNull(),
+  /** kas | bank | kas_kecil */
+  tipe: text('tipe').notNull().default('bank'),
+  bankName: text('bank_name'),
+  accountNumber: text('account_number'),
+  coaAccountId: uuid('coa_account_id')
+    .notNull()
+    .references(() => chartOfAccounts.id, { onDelete: 'restrict' }),
+  projectId: uuid('project_id').references(() => projects.id, { onDelete: 'set null' }),
+  isActive: boolean('is_active').notNull().default(true),
+  isSample: boolean('is_sample').notNull().default(false),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdBy: uuid('created_by'),
+  deletedAt: timestamp('deleted_at', { withTimezone: true }),
+})
+
+export const vendorInvoices = pgTable('vendor_invoices', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  nomor: text('nomor').notNull().unique(),
+  vendorInvoiceNumber: text('vendor_invoice_number').notNull(),
+  fakturPajakNomor: text('faktur_pajak_nomor'),
+  vendorId: uuid('vendor_id')
+    .notNull()
+    .references(() => masterVendors.id, { onDelete: 'restrict' }),
+  poId: uuid('po_id').references(() => purchaseOrders.id, { onDelete: 'set null' }),
+  projectId: uuid('project_id').references(() => projects.id, { onDelete: 'set null' }),
+  tanggalInvoice: timestamp('tanggal_invoice', { withTimezone: true }).notNull(),
+  tanggalJatuhTempo: timestamp('tanggal_jatuh_tempo', { withTimezone: true }).notNull(),
+  ppnPercent: numeric('ppn_percent', { precision: 10, scale: 4 }).notNull().default('0.0000'),
+  pphPercent: numeric('pph_percent', { precision: 10, scale: 4 }).notNull().default('0.0000'),
+  subtotal: numeric('subtotal', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  nilaiPpn: numeric('nilai_ppn', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  nilaiPph: numeric('nilai_pph', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  uangMukaDipotong: numeric('uang_muka_dipotong', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  priceVariance: numeric('price_variance', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  totalTagihan: numeric('total_tagihan', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  paidAmount: numeric('paid_amount', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  sisaTagihan: numeric('sisa_tagihan', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  /** cocok | selisih_dalam_toleransi | selisih_butuh_approval */
+  matchingStatus: text('matching_status').notNull().default('cocok'),
+  isRetentionSubkon: boolean('is_retention_subkon').notNull().default(false),
+  /** draft | diajukan | disetujui | dibayar_sebagian | lunas | dibatalkan */
+  status: text('status').notNull().default('draft'),
+  journalId: uuid('journal_id').references(() => journalEntries.id, { onDelete: 'set null' }),
+  cancelReason: text('cancel_reason'),
+  isSample: boolean('is_sample').notNull().default(false),
+  version: integer('version').notNull().default(1),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdBy: uuid('created_by'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedBy: uuid('updated_by'),
+})
+
+export const vendorInvoiceGrns = pgTable(
+  'vendor_invoice_grns',
+  {
+    invoiceId: uuid('invoice_id')
+      .notNull()
+      .references(() => vendorInvoices.id, { onDelete: 'cascade' }),
+    grnId: uuid('grn_id')
+      .notNull()
+      .references(() => goodsReceipts.id, { onDelete: 'restrict' }),
+  },
+  (t) => [primaryKey({ columns: [t.invoiceId, t.grnId] })]
+)
+
+export const vendorInvoiceItems = pgTable('vendor_invoice_items', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  invoiceId: uuid('invoice_id')
+    .notNull()
+    .references(() => vendorInvoices.id, { onDelete: 'cascade' }),
+  grnItemId: uuid('grn_item_id').references(() => goodsReceiptItems.id, { onDelete: 'set null' }),
+  uraian: text('uraian').notNull(),
+  satuan: text('satuan').notNull(),
+  qty: numeric('qty', { precision: 20, scale: 4 }).notNull().default('0.0000'),
+  hargaSatuan: numeric('harga_satuan', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  subtotal: numeric('subtotal', { precision: 20, scale: 2 }).notNull().default('0.00'),
+})
+
+export const apPayments = pgTable('ap_payments', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  nomor: text('nomor').notNull().unique(),
+  vendorId: uuid('vendor_id')
+    .notNull()
+    .references(() => masterVendors.id, { onDelete: 'restrict' }),
+  cashBankAccountId: uuid('cash_bank_account_id')
+    .notNull()
+    .references(() => cashBankAccounts.id, { onDelete: 'restrict' }),
+  tanggalBayar: timestamp('tanggal_bayar', { withTimezone: true }).notNull(),
+  totalBayar: numeric('total_bayar', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  referensiBank: text('referensi_bank'),
+  /** draft | diajukan | disetujui | posted | ditolak */
+  status: text('status').notNull().default('draft'),
+  journalId: uuid('journal_id').references(() => journalEntries.id, { onDelete: 'set null' }),
+  isSample: boolean('is_sample').notNull().default(false),
+  version: integer('version').notNull().default(1),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdBy: uuid('created_by'),
+})
+
+
+
+
+
+
+
+
+
+
+
+export const apPaymentAllocations = pgTable('ap_payment_allocations', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  paymentId: uuid('payment_id')
+    .notNull()
+    .references(() => apPayments.id, { onDelete: 'cascade' }),
+  invoiceId: uuid('invoice_id')
+    .notNull()
+    .references(() => vendorInvoices.id, { onDelete: 'restrict' }),
+  amountAllocated: numeric('amount_allocated', { precision: 20, scale: 2 }).notNull(),
+})
+
+export const vendorDebitNotes = pgTable('vendor_debit_notes', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  nomor: text('nomor').notNull().unique(),
+  vendorId: uuid('vendor_id')
+    .notNull()
+    .references(() => masterVendors.id, { onDelete: 'restrict' }),
+  returnId: uuid('return_id').references(() => vendorReturns.id, { onDelete: 'set null' }),
+  invoiceId: uuid('invoice_id').references(() => vendorInvoices.id, { onDelete: 'set null' }),
+  nominal: numeric('nominal', { precision: 20, scale: 2 }).notNull(),
+  alasan: text('alasan').notNull(),
+  journalId: uuid('journal_id').references(() => journalEntries.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdBy: uuid('created_by'),
+})
+
+
+
+/* -------------------------------------------------------------------------- */
+/*  Finance: Kas & Bank, Cash Advance, Reimbursement, Rekonsiliasi (Fase 4)   */
+/* -------------------------------------------------------------------------- */
+
+export const cashBankTransactions = pgTable('cash_bank_transactions', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  nomor: text('nomor').notNull().unique(),
+  /** masuk | keluar | transfer */
+  tipe: text('tipe').notNull(),
+  accountId: uuid('account_id')
+    .notNull()
+    .references(() => cashBankAccounts.id, { onDelete: 'restrict' }),
+  toAccountId: uuid('to_account_id').references(() => cashBankAccounts.id, {
+    onDelete: 'restrict',
+  }),
+  counterCoaId: uuid('counter_coa_id').references(() => chartOfAccounts.id, {
+    onDelete: 'set null',
+  }),
+  projectId: uuid('project_id').references(() => projects.id, { onDelete: 'set null' }),
+  tanggal: timestamp('tanggal', { withTimezone: true }).notNull(),
+  nominal: numeric('nominal', { precision: 20, scale: 2 }).notNull(),
+  deskripsi: text('deskripsi').notNull(),
+  attachmentId: uuid('attachment_id').references(() => attachments.id, { onDelete: 'set null' }),
+  /** draft | diajukan | disetujui | posted | ditolak */
+  status: text('status').notNull().default('draft'),
+  journalId: uuid('journal_id').references(() => journalEntries.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdBy: uuid('created_by'),
+})
+
+export const cashAdvances = pgTable('cash_advances', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  nomor: text('nomor').notNull().unique(),
+  userId: uuid('user_id')
+    .notNull()
+    .references(() => tenantUsers.id, { onDelete: 'restrict' }),
+  projectId: uuid('project_id').references(() => projects.id, { onDelete: 'set null' }),
+  cashBankAccountId: uuid('cash_bank_account_id').references(() => cashBankAccounts.id, {
+    onDelete: 'set null',
+  }),
+  tanggalPengajuan: timestamp('tanggal_pengajuan', { withTimezone: true }).notNull().defaultNow(),
+  nominalPengajuan: numeric('nominal_pengajuan', { precision: 20, scale: 2 }).notNull(),
+  nominalRealisasi: numeric('nominal_realisasi', { precision: 20, scale: 2 })
+    .notNull()
+    .default('0.00'),
+  selisih: numeric('selisih', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  keperluan: text('keperluan').notNull(),
+  /** diajukan | disetujui | dicairkan | direalisasi | ditolak */
+  status: text('status').notNull().default('diajukan'),
+  disburseJournalId: uuid('disburse_journal_id').references(() => journalEntries.id, {
+    onDelete: 'set null',
+  }),
+  realizeJournalId: uuid('realize_journal_id').references(() => journalEntries.id, {
+    onDelete: 'set null',
+  }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdBy: uuid('created_by'),
+})
+
+export const reimbursements = pgTable('reimbursements', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  nomor: text('nomor').notNull().unique(),
+  userId: uuid('user_id')
+    .notNull()
+    .references(() => tenantUsers.id, { onDelete: 'restrict' }),
+  projectId: uuid('project_id').references(() => projects.id, { onDelete: 'set null' }),
+  expenseCoaId: uuid('expense_coa_id')
+    .notNull()
+    .references(() => chartOfAccounts.id, { onDelete: 'restrict' }),
+  tanggal: timestamp('tanggal', { withTimezone: true }).notNull().defaultNow(),
+  nominal: numeric('nominal', { precision: 20, scale: 2 }).notNull(),
+  deskripsi: text('deskripsi').notNull(),
+  attachmentId: uuid('attachment_id').references(() => attachments.id, { onDelete: 'set null' }),
+  /** diajukan | disetujui | posted | ditolak */
+  status: text('status').notNull().default('diajukan'),
+  journalId: uuid('journal_id').references(() => journalEntries.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdBy: uuid('created_by'),
+})
+
+export const bankStatementLines = pgTable('bank_statement_lines', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  cashBankAccountId: uuid('cash_bank_account_id')
+    .notNull()
+    .references(() => cashBankAccounts.id, { onDelete: 'cascade' }),
+  tanggal: timestamp('tanggal', { withTimezone: true }).notNull(),
+  referensi: text('referensi'),
+  deskripsi: text('deskripsi').notNull(),
+  debit: numeric('debit', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  kredit: numeric('kredit', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  matchedTxId: uuid('matched_tx_id').references(() => cashBankTransactions.id, {
+    onDelete: 'set null',
+  }),
+  isReconciled: boolean('is_reconciled').notNull().default(false),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
+
+
+/* -------------------------------------------------------------------------- */
+/*  Finance: Account Receivable (Piutang Usaha) (Fase 4)                      */
+/* -------------------------------------------------------------------------- */
+
+export const customerInvoices = pgTable('customer_invoices', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  nomor: text('nomor').notNull().unique(),
+  fakturPajakKeluaran: text('faktur_pajak_keluaran'),
+  customerId: uuid('customer_id')
+    .notNull()
+    .references(() => masterCustomers.id, { onDelete: 'restrict' }),
+  projectId: uuid('project_id').references(() => projects.id, { onDelete: 'set null' }),
+  tanggalInvoice: timestamp('tanggal_invoice', { withTimezone: true }).notNull(),
+  tanggalJatuhTempo: timestamp('tanggal_jatuh_tempo', { withTimezone: true }).notNull(),
+  ppnPercent: numeric('ppn_percent', { precision: 10, scale: 4 }).notNull().default('0.0000'),
+  subtotal: numeric('subtotal', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  nilaiPpn: numeric('nilai_ppn', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  totalTagihan: numeric('total_tagihan', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  paidAmount: numeric('paid_amount', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  sisaTagihan: numeric('sisa_tagihan', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  isRetentionOwner: boolean('is_retention_owner').notNull().default(false),
+  /** draft | posted | dibayar_sebagian | lunas | dibatalkan */
+  status: text('status').notNull().default('posted'),
+  journalId: uuid('journal_id').references(() => journalEntries.id, { onDelete: 'set null' }),
+  isSample: boolean('is_sample').notNull().default(false),
+  version: integer('version').notNull().default(1),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdBy: uuid('created_by'),
+})
+
+export const customerInvoiceItems = pgTable('customer_invoice_items', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  invoiceId: uuid('invoice_id')
+    .notNull()
+    .references(() => customerInvoices.id, { onDelete: 'cascade' }),
+  uraian: text('uraian').notNull(),
+  satuan: text('satuan').notNull().default('unit'),
+  qty: numeric('qty', { precision: 20, scale: 4 }).notNull().default('1.0000'),
+  hargaSatuan: numeric('harga_satuan', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  subtotal: numeric('subtotal', { precision: 20, scale: 2 }).notNull().default('0.00'),
+})
+
+export const arReceipts = pgTable('ar_receipts', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  nomor: text('nomor').notNull().unique(),
+  customerId: uuid('customer_id')
+    .notNull()
+    .references(() => masterCustomers.id, { onDelete: 'restrict' }),
+  cashBankAccountId: uuid('cash_bank_account_id')
+    .notNull()
+    .references(() => cashBankAccounts.id, { onDelete: 'restrict' }),
+  tanggalTerima: timestamp('tanggal_terima', { withTimezone: true }).notNull(),
+  totalDiterima: numeric('total_diterima', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  pphDipotongCustomer: numeric('pph_dipotong_customer', { precision: 20, scale: 2 })
+    .notNull()
+    .default('0.00'),
+  buktiPotongNomor: text('bukti_potong_nomor'),
+  kelebihanBayar: numeric('kelebihan_bayar', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  journalId: uuid('journal_id').references(() => journalEntries.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdBy: uuid('created_by'),
+})
+
+export const arReceiptAllocations = pgTable('ar_receipt_allocations', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  receiptId: uuid('receipt_id')
+    .notNull()
+    .references(() => arReceipts.id, { onDelete: 'cascade' }),
+  invoiceId: uuid('invoice_id')
+    .notNull()
+    .references(() => customerInvoices.id, { onDelete: 'restrict' }),
+  amountAllocated: numeric('amount_allocated', { precision: 20, scale: 2 }).notNull(),
+})
+
+/* -------------------------------------------------------------------------- */
+/*  Finance: Pengakuan Pendapatan Proyek PSAK 72 (Fase 4)                     */
+/* -------------------------------------------------------------------------- */
+
+export const revenueRecognitions = pgTable('revenue_recognitions', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  nomor: text('nomor').notNull().unique(),
+  projectId: uuid('project_id')
+    .notNull()
+    .references(() => projects.id, { onDelete: 'restrict' }),
+  periodeLabel: text('periode_label').notNull(),
+  /** physical_progress | cost_to_cost */
+  metode: text('metode').notNull().default('physical_progress'),
+  nilaiKontrak: numeric('nilai_kontrak', { precision: 20, scale: 2 }).notNull(),
+  persenProgres: numeric('persen_progres', { precision: 10, scale: 4 }).notNull(),
+  pendapatanKumulatif: numeric('pendapatan_kumulatif', { precision: 20, scale: 2 }).notNull(),
+  pendapatanSebelumnya: numeric('pendapatan_sebelumnya', { precision: 20, scale: 2 })
+    .notNull()
+    .default('0.00'),
+  pendapatanPeriodeIni: numeric('pendapatan_periode_ini', { precision: 20, scale: 2 }).notNull(),
+  biayaAktual: numeric('biaya_aktual', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  labaKotor: numeric('laba_kotor', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  /** diajukan | disetujui | posted | ditolak */
+  status: text('status').notNull().default('diajukan'),
+  journalId: uuid('journal_id').references(() => journalEntries.id, { onDelete: 'set null' }),
+  catatan: text('catatan'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdBy: uuid('created_by'),
 })

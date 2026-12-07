@@ -1,0 +1,505 @@
+import { and, asc, eq, inArray, sql } from 'drizzle-orm'
+import type { PoolClient } from 'pg'
+import type { TenantDb } from '@/db/tenant-context'
+import {
+  accountMappings,
+  accountingOutbox,
+  goodsReceiptItems,
+  goodsReceipts,
+  journalEntries,
+  masterMaterials,
+  materialIssueItems,
+  materialIssues,
+  nonPoPurchases,
+  purchaseOrders,
+  stockOpnameItems,
+  stockOpnames,
+  tenantNotifications,
+  vendorReturnItems,
+  vendorReturns,
+} from '@/db/tenant/schema'
+import { normalizeMoney, sumMoney, toNumber } from './decimal'
+import { createAndPostJournal, type JournalLineInput } from './journal-engine'
+import { BusinessRuleError } from './mutate'
+
+export type OutboxMappingLookup = Map<string, string>
+
+export function requireMappedAccount(mappings: OutboxMappingLookup, key: string): string {
+  const accId = mappings.get(key)
+  if (!accId) {
+    throw new BusinessRuleError(
+      `Pemetaan akun "${key}" belum diatur. Lengkapi di menu Finance > Pemetaan Akun.`
+    )
+  }
+  return accId
+}
+
+export function categoryToExpenseKey(kategoriBiaya: string): string {
+  const k = kategoriBiaya.toLowerCase()
+  if (k === 'upah') return 'beban_upah'
+  if (k === 'alat') return 'beban_alat'
+  if (k === 'subkon') return 'beban_subkon'
+  if (k === 'overhead') return 'beban_overhead'
+  return 'beban_material'
+}
+
+export function buildOutboxJournalLines(params: {
+  eventType: string
+  mappings: OutboxMappingLookup
+  projectId: string | null
+  vendorId: string | null
+  isDirectToProject: boolean
+  kategoriBiaya: string
+  amount: string
+  deskripsi: string
+}): JournalLineInput[] {
+  const amt = normalizeMoney(params.amount)
+  if (toNumber(amt) <= 0) return []
+
+  const m = params.mappings
+  const expenseKey = categoryToExpenseKey(params.kategoriBiaya)
+
+  if (params.eventType === 'grn_posted') {
+    const debitAcc = params.isDirectToProject
+      ? requireMappedAccount(m, expenseKey)
+      : requireMappedAccount(m, 'persediaan_material')
+    const creditAcc = requireMappedAccount(m, 'grni')
+    return [
+      {
+        accountId: debitAcc,
+        projectId: params.projectId,
+        vendorId: params.vendorId,
+        debit: amt,
+        kredit: '0.00',
+        deskripsi: params.deskripsi,
+      },
+      {
+        accountId: creditAcc,
+        projectId: params.projectId,
+        vendorId: params.vendorId,
+        debit: '0.00',
+        kredit: amt,
+        deskripsi: params.deskripsi,
+      },
+    ]
+  }
+
+  if (params.eventType === 'grn_reversed' || params.eventType === 'vendor_return_posted') {
+    const debitAcc = requireMappedAccount(m, 'grni')
+    const creditAcc = params.isDirectToProject
+      ? requireMappedAccount(m, expenseKey)
+      : requireMappedAccount(m, 'persediaan_material')
+    return [
+      {
+        accountId: debitAcc,
+        projectId: params.projectId,
+        vendorId: params.vendorId,
+        debit: amt,
+        kredit: '0.00',
+        deskripsi: params.deskripsi,
+      },
+      {
+        accountId: creditAcc,
+        projectId: params.projectId,
+        vendorId: params.vendorId,
+        debit: '0.00',
+        kredit: amt,
+        deskripsi: params.deskripsi,
+      },
+    ]
+  }
+
+  if (params.eventType === 'material_issue_posted') {
+    const debitAcc = requireMappedAccount(m, 'beban_material')
+    const creditAcc = requireMappedAccount(m, 'persediaan_material')
+    return [
+      {
+        accountId: debitAcc,
+        projectId: params.projectId,
+        debit: amt,
+        kredit: '0.00',
+        deskripsi: params.deskripsi,
+      },
+      {
+        accountId: creditAcc,
+        projectId: params.projectId,
+        debit: '0.00',
+        kredit: amt,
+        deskripsi: params.deskripsi,
+      },
+    ]
+  }
+
+  if (params.eventType === 'non_po_posted') {
+    const debitAcc = params.isDirectToProject
+      ? requireMappedAccount(m, expenseKey)
+      : requireMappedAccount(m, 'persediaan_material')
+    const creditAcc = params.vendorId
+      ? requireMappedAccount(m, 'hutang_usaha')
+      : requireMappedAccount(m, 'kas_default')
+    return [
+      {
+        accountId: debitAcc,
+        projectId: params.projectId,
+        vendorId: params.vendorId,
+        debit: amt,
+        kredit: '0.00',
+        deskripsi: params.deskripsi,
+      },
+      {
+        accountId: creditAcc,
+        projectId: params.projectId,
+        vendorId: params.vendorId,
+        debit: '0.00',
+        kredit: amt,
+        deskripsi: params.deskripsi,
+      },
+    ]
+  }
+
+  throw new BusinessRuleError(`Tipe event outbox "${params.eventType}" belum dikenali.`)
+}
+
+async function resolveOutboxEventJournalSpec(
+  tdb: TenantDb,
+  event: typeof accountingOutbox.$inferSelect,
+  mappings: OutboxMappingLookup
+): Promise<{ tanggal: Date; deskripsi: string; lines: JournalLineInput[] }> {
+  if (event.eventType === 'grn_posted' || event.eventType === 'grn_reversed') {
+    const [grn] = await tdb
+      .select()
+      .from(goodsReceipts)
+      .where(eq(goodsReceipts.id, event.sourceDocId))
+      .limit(1)
+    if (!grn) throw new BusinessRuleError(`GRN ${event.sourceDocNumber} tidak ditemukan.`)
+
+    const [po] = await tdb
+      .select({ vendorId: purchaseOrders.vendorId })
+      .from(purchaseOrders)
+      .where(eq(purchaseOrders.id, grn.poId))
+      .limit(1)
+
+    const items = await tdb
+      .select()
+      .from(goodsReceiptItems)
+      .where(eq(goodsReceiptItems.grnId, grn.id))
+
+    const lines: JournalLineInput[] = []
+    for (const item of items) {
+      if (toNumber(item.subtotal) <= 0) continue
+      let isStock = !grn.isDirectToProject
+      if (isStock && item.materialId) {
+        const [mat] = await tdb
+          .select({ isStockItem: masterMaterials.isStockItem })
+          .from(masterMaterials)
+          .where(eq(masterMaterials.id, item.materialId))
+          .limit(1)
+        if (mat && !mat.isStockItem) isStock = false
+      } else if (!item.materialId) {
+        isStock = false
+      }
+
+      lines.push(
+        ...buildOutboxJournalLines({
+          eventType: event.eventType,
+          mappings,
+          projectId: grn.projectId,
+          vendorId: po?.vendorId ?? null,
+          isDirectToProject: !isStock,
+          kategoriBiaya: item.kategoriBiaya,
+          amount: item.subtotal,
+          deskripsi: `${event.eventType === 'grn_reversed' ? 'Reversal ' : ''}GRN ${grn.nomor} — ${item.uraian}`,
+        })
+      )
+    }
+
+    return {
+      tanggal: grn.tanggalTerima,
+      deskripsi: `${event.eventType === 'grn_reversed' ? 'Reversal ' : 'Penerimaan '}GRN ${grn.nomor}`,
+      lines,
+    }
+  }
+
+  if (event.eventType === 'vendor_return_posted') {
+    const [ret] = await tdb
+      .select()
+      .from(vendorReturns)
+      .where(eq(vendorReturns.id, event.sourceDocId))
+      .limit(1)
+    if (!ret) throw new BusinessRuleError(`Retur ${event.sourceDocNumber} tidak ditemukan.`)
+
+    const [grn] = await tdb
+      .select({ isDirectToProject: goodsReceipts.isDirectToProject })
+      .from(goodsReceipts)
+      .where(eq(goodsReceipts.id, ret.grnId))
+      .limit(1)
+    const items = await tdb
+      .select()
+      .from(vendorReturnItems)
+      .where(eq(vendorReturnItems.returnId, ret.id))
+
+    const lines = items.flatMap((item) =>
+      buildOutboxJournalLines({
+        eventType: 'vendor_return_posted',
+        mappings,
+        projectId: ret.projectId,
+        vendorId: ret.vendorId,
+        isDirectToProject: Boolean(grn?.isDirectToProject),
+        kategoriBiaya: item.kategoriBiaya,
+        amount: item.subtotal,
+        deskripsi: `Retur Vendor ${ret.nomor} — ${item.uraian}`,
+      })
+    )
+
+    return {
+      tanggal: ret.postedAt ?? ret.createdAt,
+      deskripsi: `Retur ke Vendor ${ret.nomor}`,
+      lines,
+    }
+  }
+
+  if (event.eventType === 'material_issue_posted') {
+    const [iss] = await tdb
+      .select()
+      .from(materialIssues)
+      .where(eq(materialIssues.id, event.sourceDocId))
+      .limit(1)
+    if (!iss) throw new BusinessRuleError(`Pemakaian ${event.sourceDocNumber} tidak ditemukan.`)
+
+    const items = await tdb
+      .select()
+      .from(materialIssueItems)
+      .where(eq(materialIssueItems.issueId, iss.id))
+    const total = sumMoney(items.map((i) => i.totalCost))
+
+    const lines = buildOutboxJournalLines({
+      eventType: 'material_issue_posted',
+      mappings,
+      projectId: iss.projectId,
+      vendorId: null,
+      isDirectToProject: true,
+      kategoriBiaya: 'material',
+      amount: total,
+      deskripsi: `Pemakaian Material ${iss.nomor}`,
+    })
+
+    return {
+      tanggal: iss.tanggalKeluar,
+      deskripsi: `Pemakaian Material ${iss.nomor}`,
+      lines,
+    }
+  }
+
+  if (event.eventType === 'non_po_posted') {
+    const [npo] = await tdb
+      .select()
+      .from(nonPoPurchases)
+      .where(eq(nonPoPurchases.id, event.sourceDocId))
+      .limit(1)
+    if (!npo) throw new BusinessRuleError(`Non-PO ${event.sourceDocNumber} tidak ditemukan.`)
+
+    const lines = buildOutboxJournalLines({
+      eventType: 'non_po_posted',
+      mappings,
+      projectId: npo.projectId,
+      vendorId: npo.vendorId,
+      isDirectToProject: npo.isDirectToProject,
+      kategoriBiaya: npo.kategoriBiaya,
+      amount: npo.totalNominal,
+      deskripsi: `Pembelian Non-PO ${npo.nomor}: ${npo.uraian}`,
+    })
+
+    return {
+      tanggal: npo.postedAt ?? npo.createdAt,
+      deskripsi: `Pembelian Non-PO ${npo.nomor}`,
+      lines,
+    }
+  }
+
+  if (event.eventType === 'opname_posted') {
+    const [opn] = await tdb
+      .select()
+      .from(stockOpnames)
+      .where(eq(stockOpnames.id, event.sourceDocId))
+      .limit(1)
+    if (!opn) throw new BusinessRuleError(`Stock Opname ${event.sourceDocNumber} tidak ditemukan.`)
+
+    const items = await tdb
+      .select()
+      .from(stockOpnameItems)
+      .where(eq(stockOpnameItems.opnameId, opn.id))
+
+    const invAcc = requireMappedAccount(mappings, 'persediaan_material')
+    const varAcc = requireMappedAccount(mappings, 'selisih_stok')
+    const lines: JournalLineInput[] = []
+
+    for (const item of items) {
+      const val = toNumber(item.diffValue)
+      if (Math.abs(val) <= 0.009) continue
+      const absAmt = normalizeMoney(Math.abs(val))
+      if (val > 0) {
+        lines.push(
+          { accountId: invAcc, debit: absAmt, kredit: '0.00', deskripsi: `Opname+ ${item.uraian}` },
+          { accountId: varAcc, debit: '0.00', kredit: absAmt, deskripsi: `Opname+ ${item.uraian}` }
+        )
+      } else {
+        lines.push(
+          { accountId: varAcc, debit: absAmt, kredit: '0.00', deskripsi: `Opname- ${item.uraian}` },
+          { accountId: invAcc, debit: '0.00', kredit: absAmt, deskripsi: `Opname- ${item.uraian}` }
+        )
+      }
+    }
+
+    return {
+      tanggal: opn.postedAt ?? opn.tanggalOpname,
+      deskripsi: `Penyesuaian Stock Opname ${opn.nomor}`,
+      lines,
+    }
+  }
+
+  throw new BusinessRuleError(`Event outbox "${event.eventType}" tidak didukung.`)
+}
+
+export async function processSingleOutboxEvent(
+  tdb: TenantDb,
+  client: PoolClient,
+  eventId: string,
+  actor: { userId: string; email: string }
+): Promise<{ status: 'processed' | 'skipped' | 'failed'; journalId?: string; error?: string }> {
+  // Row-level lock FOR UPDATE mencegah 2 worker memproses event yang sama secara paralel
+  const locked = await client.query<{ id: string; status: string; journal_id: string | null }>(
+    `SELECT id, status, journal_id FROM accounting_outbox WHERE id = $1 FOR UPDATE`,
+    [eventId]
+  )
+  if (locked.rows.length === 0) return { status: 'skipped' }
+  if (locked.rows[0].status === 'processed' || locked.rows[0].journal_id) {
+    return { status: 'skipped', journalId: locked.rows[0].journal_id ?? undefined }
+  }
+
+  const [event] = await tdb
+    .select()
+    .from(accountingOutbox)
+    .where(eq(accountingOutbox.id, eventId))
+    .limit(1)
+
+  // Cek idempotensi di tabel journal_entries
+  const sourceTypeKey = `outbox:${event.eventType}`
+  const [existingJournal] = await tdb
+    .select({ id: journalEntries.id })
+    .from(journalEntries)
+    .where(
+      and(
+        eq(journalEntries.sourceDocType, sourceTypeKey),
+        eq(journalEntries.sourceDocId, event.id)
+      )
+    )
+    .limit(1)
+
+  if (existingJournal) {
+    await tdb
+      .update(accountingOutbox)
+      .set({ status: 'processed', journalId: existingJournal.id, processedAt: new Date(), errorMessage: null })
+      .where(eq(accountingOutbox.id, event.id))
+    return { status: 'skipped', journalId: existingJournal.id }
+  }
+
+  const mappingRows = await tdb.select().from(accountMappings)
+  const mappings: OutboxMappingLookup = new Map()
+  for (const r of mappingRows) {
+    if (r.accountId) mappings.set(r.mappingKey, r.accountId)
+  }
+
+  await client.query('SAVEPOINT sp_outbox_event')
+  try {
+    const spec = await resolveOutboxEventJournalSpec(tdb, event, mappings)
+    if (spec.lines.length === 0) {
+      await tdb
+        .update(accountingOutbox)
+        .set({ status: 'processed', processedAt: new Date(), errorMessage: null })
+        .where(eq(accountingOutbox.id, event.id))
+      await client.query('RELEASE SAVEPOINT sp_outbox_event')
+      return { status: 'processed' }
+    }
+
+    const journal = await createAndPostJournal(tdb, client, {
+      tanggal: spec.tanggal,
+      sourceDocType: sourceTypeKey,
+      sourceDocId: event.id,
+      sourceDocNumber: event.sourceDocNumber,
+      journalType: 'otomatis',
+      deskripsi: spec.deskripsi,
+      lines: spec.lines,
+      actorId: actor.userId,
+      actorEmail: actor.email,
+    })
+
+    await tdb
+      .update(accountingOutbox)
+      .set({
+        status: 'processed',
+        journalId: journal.id,
+        errorMessage: null,
+        processedAt: new Date(),
+      })
+      .where(eq(accountingOutbox.id, event.id))
+
+    await client.query('RELEASE SAVEPOINT sp_outbox_event')
+    return { status: 'processed', journalId: journal.id }
+  } catch (err) {
+    await client.query('ROLLBACK TO SAVEPOINT sp_outbox_event')
+    const msg = err instanceof Error ? err.message : 'Gagal membuat jurnal otomatis.'
+
+    await tdb
+      .update(accountingOutbox)
+      .set({
+        status: 'failed',
+        errorMessage: msg,
+        retryCount: sql`${accountingOutbox.retryCount} + 1`,
+      })
+      .where(eq(accountingOutbox.id, event.id))
+
+    await tdb.insert(tenantNotifications).values({
+      judul: `Gagal Jurnal Outbox: ${event.sourceDocNumber}`,
+      pesan: msg,
+      tautan: '/module/finance/jurnal-posting',
+    })
+
+    return { status: 'failed', error: msg }
+  }
+}
+
+export async function processOutboxQueue(
+  tdb: TenantDb,
+  client: PoolClient,
+  options: {
+    mode: 'pending' | 'failed' | 'all'
+    actor: { userId: string; email: string }
+  }
+): Promise<{ processed: number; failed: number; skipped: number }> {
+  const statuses =
+    options.mode === 'pending'
+      ? ['pending']
+      : options.mode === 'failed'
+        ? ['failed']
+        : ['pending', 'failed']
+
+  const events = await tdb
+    .select({ id: accountingOutbox.id })
+    .from(accountingOutbox)
+    .where(inArray(accountingOutbox.status, statuses))
+    .orderBy(asc(accountingOutbox.createdAt))
+    .limit(100)
+
+  let processed = 0
+  let failed = 0
+  let skipped = 0
+
+  for (const ev of events) {
+    const res = await processSingleOutboxEvent(tdb, client, ev.id, options.actor)
+    if (res.status === 'processed') processed += 1
+    else if (res.status === 'failed') failed += 1
+    else skipped += 1
+  }
+
+  return { processed, failed, skipped }
+}

@@ -15,6 +15,7 @@ import { RabHubView } from '@/components/krevia/modules/RabHubView'
 import { VendorManagementView } from '@/components/krevia/modules/VendorManagementView'
 import { InventoryHubView } from '@/components/krevia/modules/InventoryHubView'
 import { ProcurementHubView } from '@/components/krevia/modules/ProcurementHubView'
+import { FinanceHubView } from '@/components/krevia/modules/FinanceHubView'
 import { Card } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 
@@ -54,6 +55,9 @@ export default async function ModuleHubPage({
   }
   if (module.slug === 'purchase-procurement') {
     return <ProcurementHubView defaultTab="pr" />
+  }
+  if (module.slug === 'finance') {
+    return <FinanceHubView defaultTab="setup" />
   }
 
   const hub = MODULE_HUB_DATA[module.slug]
