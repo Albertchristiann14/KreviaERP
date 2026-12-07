@@ -1,15 +1,31 @@
 import { and, eq, inArray, isNull, ne } from 'drizzle-orm'
+import type { PoolClient } from 'pg'
 import type { TenantDb } from '@/db/tenant-context'
 import {
+  accountingOutbox,
   budgetExceptions,
   projectCostEntries,
   rabDocuments,
   rabItems,
   subconContractItems,
   subconContracts,
+  subconPaymentCertificates,
+  tenantProfiles,
+  vendorInvoices,
 } from '@/db/tenant/schema'
 import { evaluateBudgetLines, type BudgetLineEvaluation, type BudgetLineInput } from './budget-control'
-import { addMoney, mulQtyMoney, normalizeMoney, normalizeQty, toNumber } from './decimal'
+import {
+  addMoney,
+  mulMoneyPercent,
+  mulQtyMoney,
+  normalizeMoney,
+  normalizeQty,
+  subMoney,
+  sumMoney,
+  toNumber,
+} from './decimal'
+import { BusinessRuleError } from './mutate'
+import { nextDocumentNumber } from './numbering'
 import { getProcurementConfig } from './vendor-calc'
 
 export interface SubconContractItemInput {
@@ -227,3 +243,271 @@ export async function evaluateSubconContractBudget(
     lines,
   })
 }
+
+export interface OpnameLineInput {
+  contractItemId: string
+  uraian: string
+  volumeKontrakEfektif: string | number
+  volumeLalu: string | number
+  volumePeriodeIni: string | number
+  hargaSatuan: string | number
+}
+
+export interface ComputedOpnameLine {
+  contractItemId: string
+  volumeKontrakEfektif: string
+  volumeLalu: string
+  volumePeriodeIni: string
+  volumeKumulatif: string
+  persenKumulatif: string
+  hargaSatuan: string
+  nilaiKumulatif: string
+  nilaiPeriodeIni: string
+}
+
+/**
+ * Menghitung & memvalidasi item opname subkon:
+ * volume kumulatif tidak boleh melebihi volume kontrak efektif (+ toleransi).
+ */
+export function calculateOpnameItems(
+  items: OpnameLineInput[],
+  tolerancePct = 0,
+): {
+  items: ComputedOpnameLine[]
+  nilaiKumulatif: string
+  nilaiSebelumnya: string
+  nilaiPeriodeIni: string
+} {
+  let nilaiKumulatif = '0.00'
+  let nilaiSebelumnya = '0.00'
+  let nilaiPeriodeIni = '0.00'
+
+  const computed: ComputedOpnameLine[] = items.map((item) => {
+    const volKontrak = toNumber(item.volumeKontrakEfektif)
+    const volLalu = toNumber(item.volumeLalu)
+    const volPeriode = toNumber(item.volumePeriodeIni)
+    if (volPeriode < 0) {
+      throw new BusinessRuleError(`Volume periode ini untuk "${item.uraian}" tidak boleh negatif.`)
+    }
+    const volKum = volLalu + volPeriode
+    const maxAllowed = volKontrak * (1 + tolerancePct / 100)
+    if (volKum > maxAllowed + 0.0001) {
+      throw new BusinessRuleError(
+        `Volume kumulatif "${item.uraian}" (${volKum.toFixed(4)}) melebihi volume kontrak efektif (${volKontrak.toFixed(4)}).`,
+      )
+    }
+
+    const pctKum = volKontrak > 0 ? Math.min(100, (volKum / volKontrak) * 100) : 0
+    const nilKum = mulQtyMoney(volKum, item.hargaSatuan)
+    const nilLalu = mulQtyMoney(volLalu, item.hargaSatuan)
+    const nilPeriode = subMoney(nilKum, nilLalu)
+
+    nilaiKumulatif = addMoney(nilaiKumulatif, nilKum)
+    nilaiSebelumnya = addMoney(nilaiSebelumnya, nilLalu)
+    nilaiPeriodeIni = addMoney(nilaiPeriodeIni, nilPeriode)
+
+    return {
+      contractItemId: item.contractItemId,
+      volumeKontrakEfektif: normalizeQty(volKontrak),
+      volumeLalu: normalizeQty(volLalu),
+      volumePeriodeIni: normalizeQty(volPeriode),
+      volumeKumulatif: normalizeQty(volKum),
+      persenKumulatif: pctKum.toFixed(4),
+      hargaSatuan: normalizeMoney(item.hargaSatuan),
+      nilaiKumulatif: nilKum,
+      nilaiPeriodeIni: nilPeriode,
+    }
+  })
+
+  return { items: computed, nilaiKumulatif, nilaiSebelumnya, nilaiPeriodeIni }
+}
+
+export interface SubconCertCalcInput {
+  nilaiPekerjaanKumulatif: string | number
+  nilaiPekerjaanSebelumnya: string | number
+  nilaiKontrakEfektif: string | number
+  uangMukaPct: string | number
+  retensiPct: string | number
+  potonganDenda?: string | number
+  potonganMaterial?: string | number
+  potonganLain?: string | number
+  ppnRatePct: string | number
+  pphRatePct: string | number
+}
+
+export interface SubconCertCalcResult {
+  nilaiPekerjaanKumulatif: string
+  nilaiPekerjaanSebelumnya: string
+  nilaiPekerjaanPeriodeIni: string
+  potonganUangMuka: string
+  potonganRetensi: string
+  potonganDenda: string
+  potonganMaterial: string
+  potonganLain: string
+  dppPeriodeIni: string
+  nilaiPpn: string
+  nilaiPph: string
+  nilaiDibayar: string
+}
+
+/**
+ * Rumus baku Sertifikat Pembayaran (Termin Subkon):
+ * Nilai Periode Ini = Kumulatif - Sebelumnya
+ * - Pemotongan Uang Muka (proporsional %)
+ * - Retensi (%)
+ * - Potongan Lain (denda, free issue material, kasbon)
+ * = DPP Periode Ini
+ * + PPN (dari tabel pajak)
+ * - PPh Dipotong (dari tabel pajak)
+ * = Nilai Dibayar Periode Ini
+ */
+export function calculateSubconPaymentCertificate(
+  input: SubconCertCalcInput,
+): SubconCertCalcResult {
+  const kumulatif = normalizeMoney(input.nilaiPekerjaanKumulatif)
+  const sebelumnya = normalizeMoney(input.nilaiPekerjaanSebelumnya)
+  const kontrakEfektif = normalizeMoney(input.nilaiKontrakEfektif)
+
+  if (toNumber(kumulatif) > toNumber(kontrakEfektif) + 0.009) {
+    throw new BusinessRuleError(
+      `Nilai kumulatif (${kumulatif}) melebihi nilai kontrak efektif (${kontrakEfektif}).`,
+    )
+  }
+  const periodeIni = subMoney(kumulatif, sebelumnya)
+  if (toNumber(periodeIni) <= 0) {
+    throw new BusinessRuleError('Nilai pekerjaan periode ini harus lebih besar dari 0.')
+  }
+
+  const dp = mulMoneyPercent(periodeIni, input.uangMukaPct)
+  const retensi = mulMoneyPercent(periodeIni, input.retensiPct)
+  const denda = normalizeMoney(input.potonganDenda ?? 0)
+  const material = normalizeMoney(input.potonganMaterial ?? 0)
+  const lain = normalizeMoney(input.potonganLain ?? 0)
+  const totalPotongan = sumMoney([dp, retensi, denda, material, lain])
+
+  const dppRaw = subMoney(periodeIni, totalPotongan)
+  const dpp = toNumber(dppRaw) < 0 ? '0.00' : dppRaw
+
+  const ppn = mulMoneyPercent(dpp, input.ppnRatePct)
+  const pph = mulMoneyPercent(dpp, input.pphRatePct)
+  const dibayar = subMoney(addMoney(dpp, ppn), pph)
+
+  return {
+    nilaiPekerjaanKumulatif: kumulatif,
+    nilaiPekerjaanSebelumnya: sebelumnya,
+    nilaiPekerjaanPeriodeIni: periodeIni,
+    potonganUangMuka: dp,
+    potonganRetensi: retensi,
+    potonganDenda: denda,
+    potonganMaterial: material,
+    potonganLain: lain,
+    dppPeriodeIni: dpp,
+    nilaiPpn: ppn,
+    nilaiPph: pph,
+    nilaiDibayar: toNumber(dibayar) < 0 ? '0.00' : dibayar,
+  }
+}
+
+/**
+ * Saat Termin Subkon disetujui:
+ * 1. Membuat tagihan hutang subkon di AP (vendor_invoices) jika belum ada
+ * 2. Mencatat project_cost_entries kategori 'subkon'
+ * 3. Mengantrekan event 'subcon_termin_approved' ke accounting_outbox (idempotent)
+ */
+export async function finalizeSubconTerminApproval(
+  tdb: TenantDb,
+  client: PoolClient,
+  certId: string,
+  actorId: string,
+): Promise<void> {
+  const [cert] = await tdb
+    .select()
+    .from(subconPaymentCertificates)
+    .where(eq(subconPaymentCertificates.id, certId))
+    .limit(1)
+  if (!cert || cert.vendorInvoiceId) return
+
+  const [profile] = await tdb.select().from(tenantProfiles).limit(1)
+  const invNomor = await nextDocumentNumber(client, {
+    docType: 'vendor_invoice',
+    defaultPrefix: 'INV',
+    companyCode: profile?.companyCode ?? 'KRV',
+    date: cert.tanggalSertifikat,
+  })
+
+  const [createdInv] = await tdb
+    .insert(vendorInvoices)
+    .values({
+      nomor: invNomor,
+      vendorInvoiceNumber: cert.nomor,
+      vendorId: cert.vendorId,
+      projectId: cert.projectId,
+      tanggalInvoice: cert.tanggalSertifikat,
+      tanggalJatuhTempo: cert.tanggalJatuhTempo,
+      ppnPercent: cert.ppnRatePct,
+      pphPercent: cert.pphRatePct,
+      subtotal: cert.dppPeriodeIni,
+      nilaiPpn: cert.nilaiPpn,
+      nilaiPph: cert.nilaiPph,
+      uangMukaDipotong: cert.potonganUangMuka,
+      totalTagihan: cert.nilaiDibayar,
+      paidAmount: '0.00',
+      sisaTagihan: cert.nilaiDibayar,
+      matchingStatus: 'cocok',
+      isRetentionSubkon: false,
+      status: 'disetujui',
+      isSample: cert.isSample,
+      createdBy: actorId,
+      updatedBy: actorId,
+    })
+    .returning()
+
+  await tdb
+    .update(subconPaymentCertificates)
+    .set({
+      vendorInvoiceId: createdInv.id,
+      status: 'disetujui',
+      lockedAt: new Date(),
+      approvedAt: new Date(),
+      approvedBy: actorId,
+      updatedAt: new Date(),
+      updatedBy: actorId,
+    })
+    .where(eq(subconPaymentCertificates.id, cert.id))
+
+  await tdb.insert(projectCostEntries).values({
+    projectId: cert.projectId,
+    kategoriBiaya: 'subkon',
+    sourceType: 'subcon_termin',
+    sourceId: cert.id,
+    sourceNumber: cert.nomor,
+    tanggal: cert.tanggalSertifikat,
+    jumlah: cert.nilaiPekerjaanPeriodeIni,
+    catatan: `Termin Subkon #${cert.terminKe} (${cert.nomor})`,
+    createdBy: actorId,
+  })
+
+  await tdb.insert(accountingOutbox).values({
+    eventType: 'subcon_termin_approved',
+    sourceDocType: 'subcon_payment_certificate',
+    sourceDocId: cert.id,
+    sourceDocNumber: cert.nomor,
+    payloadJson: {
+      certificateId: cert.id,
+      vendorInvoiceId: createdInv.id,
+      projectId: cert.projectId,
+      vendorId: cert.vendorId,
+      nilaiPekerjaanPeriodeIni: cert.nilaiPekerjaanPeriodeIni,
+      potonganUangMuka: cert.potonganUangMuka,
+      potonganRetensi: cert.potonganRetensi,
+      potonganDenda: cert.potonganDenda,
+      potonganMaterial: cert.potonganMaterial,
+      potonganLain: cert.potonganLain,
+      nilaiPpn: cert.nilaiPpn,
+      nilaiPph: cert.nilaiPph,
+      nilaiDibayar: cert.nilaiDibayar,
+    },
+    status: 'pending',
+  })
+}
+

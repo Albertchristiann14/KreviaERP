@@ -17,6 +17,7 @@ import { toast } from 'sonner'
 import { AttachmentPanel } from '@/components/krevia/AttachmentPanel'
 import { AuditHistoryTab } from '@/components/krevia/AuditHistoryTab'
 import { KpiCard } from '@/components/krevia/KpiCard'
+import { SubconOpnameSection, SubconTerminSection } from './SubconOpnameTerminSection'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -644,14 +645,10 @@ export function SubconHubView({
         </TabsContent>
 
         <TabsContent value="opname">
-          <Card className="p-6 text-sm text-muted">
-            Menu <strong>Opname Progres Subkon</strong> disiapkan pada Tahap 2 (pengukuran volume kumulatif, approval berjenjang QS → Site Manager → Manajer Proyek).
-          </Card>
+          <SubconOpnameSection />
         </TabsContent>
         <TabsContent value="termin">
-          <Card className="p-6 text-sm text-muted">
-            Menu <strong>Termin / Sertifikat Pembayaran Subkon</strong> disiapkan pada Tahap 2 (pemotongan uang muka proporsional, retensi, PPh/PPN, dan sinkronisasi AP &amp; Outbox Jurnal).
-          </Card>
+          <SubconTerminSection />
         </TabsContent>
         <TabsContent value="retensi">
           <Card className="p-6 text-sm text-muted">

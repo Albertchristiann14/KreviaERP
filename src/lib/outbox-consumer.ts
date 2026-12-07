@@ -14,7 +14,9 @@ import {
   purchaseOrders,
   stockOpnameItems,
   stockOpnames,
+  subconPaymentCertificates,
   tenantNotifications,
+  vendorInvoices,
   vendorReturnItems,
   vendorReturns,
 } from '@/db/tenant/schema'
@@ -357,6 +359,90 @@ async function resolveOutboxEventJournalSpec(
     }
   }
 
+  if (event.eventType === 'subcon_termin_approved' || event.eventType === 'subcon_termin_reversed') {
+    const [cert] = await tdb
+      .select()
+      .from(subconPaymentCertificates)
+      .where(eq(subconPaymentCertificates.id, event.sourceDocId))
+      .limit(1)
+    if (!cert) {
+      throw new BusinessRuleError(`Sertifikat Termin Subkon ${event.sourceDocNumber} tidak ditemukan.`)
+    }
+
+    const isRev = event.eventType === 'subcon_termin_reversed'
+    const bebanSubkonAcc = requireMappedAccount(mappings, 'beban_subkon')
+    const ppnMasukanAcc = requireMappedAccount(mappings, 'ppn_masukan')
+    const dpVendorAcc = requireMappedAccount(mappings, 'uang_muka_vendor')
+    const retensiSubkonAcc = requireMappedAccount(mappings, 'hutang_retensi_subkon')
+    const hutangPphAcc = requireMappedAccount(mappings, 'hutang_pph')
+    const hutangUsahaAcc = requireMappedAccount(mappings, 'hutang_usaha')
+
+    const lines: JournalLineInput[] = []
+    const pushLine = (accountId: string, debitVal: string, kreditVal: string, desc: string) => {
+      const d = isRev ? kreditVal : debitVal
+      const k = isRev ? debitVal : kreditVal
+      if (toNumber(d) <= 0 && toNumber(k) <= 0) return
+      lines.push({
+        accountId,
+        projectId: cert.projectId,
+        vendorId: cert.vendorId,
+        debit: normalizeMoney(d),
+        kredit: normalizeMoney(k),
+        deskripsi: desc,
+      })
+    }
+
+    pushLine(
+      bebanSubkonAcc,
+      cert.nilaiPekerjaanPeriodeIni,
+      '0.00',
+      `${isRev ? 'Reversal ' : ''}Beban Subkon ${cert.nomor}`,
+    )
+    pushLine(
+      ppnMasukanAcc,
+      cert.nilaiPpn,
+      '0.00',
+      `${isRev ? 'Reversal ' : ''}PPN Masukan ${cert.nomor}`,
+    )
+    pushLine(
+      dpVendorAcc,
+      '0.00',
+      cert.potonganUangMuka,
+      `${isRev ? 'Reversal ' : ''}Potongan UM ${cert.nomor}`,
+    )
+    pushLine(
+      retensiSubkonAcc,
+      '0.00',
+      cert.potonganRetensi,
+      `${isRev ? 'Reversal ' : ''}Retensi Subkon ${cert.nomor}`,
+    )
+    const potonganLainTotal = sumMoney([cert.potonganDenda, cert.potonganMaterial, cert.potonganLain])
+    pushLine(
+      bebanSubkonAcc,
+      '0.00',
+      potonganLainTotal,
+      `${isRev ? 'Reversal ' : ''}Potongan Denda/Material/Lain ${cert.nomor}`,
+    )
+    pushLine(
+      hutangPphAcc,
+      '0.00',
+      cert.nilaiPph,
+      `${isRev ? 'Reversal ' : ''}Hutang PPh ${cert.nomor}`,
+    )
+    pushLine(
+      hutangUsahaAcc,
+      '0.00',
+      cert.nilaiDibayar,
+      `${isRev ? 'Reversal ' : ''}Hutang Subkon ${cert.nomor}`,
+    )
+
+    return {
+      tanggal: cert.tanggalSertifikat,
+      deskripsi: `${isRev ? 'Reversal ' : ''}Termin Subkon ${cert.nomor}`,
+      lines,
+    }
+  }
+
   throw new BusinessRuleError(`Event outbox "${event.eventType}" tidak didukung.`)
 }
 
@@ -442,6 +528,20 @@ export async function processSingleOutboxEvent(
         processedAt: new Date(),
       })
       .where(eq(accountingOutbox.id, event.id))
+
+    if (event.eventType === 'subcon_termin_approved') {
+      await tdb
+        .update(subconPaymentCertificates)
+        .set({ journalId: journal.id })
+        .where(eq(subconPaymentCertificates.id, event.sourceDocId))
+      const payload = (event.payloadJson ?? {}) as { vendorInvoiceId?: string }
+      if (payload.vendorInvoiceId) {
+        await tdb
+          .update(vendorInvoices)
+          .set({ journalId: journal.id })
+          .where(eq(vendorInvoices.id, payload.vendorInvoiceId))
+      }
+    }
 
     await client.query('RELEASE SAVEPOINT sp_outbox_event')
     return { status: 'processed', journalId: journal.id }

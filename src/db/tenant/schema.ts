@@ -2036,3 +2036,139 @@ export const contractGuarantees = pgTable('contract_guarantees', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   updatedBy: uuid('updated_by'),
 })
+
+/* -------------------------------------------------------------------------- */
+/*  Opname Progres & Sertifikat Pembayaran Subkon (Fase 5 - Tahap 2)          */
+/* -------------------------------------------------------------------------- */
+
+export const subconOpnames = pgTable('subcon_opnames', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  nomor: text('nomor').notNull().unique(),
+  contractId: uuid('contract_id')
+    .notNull()
+    .references(() => subconContracts.id, { onDelete: 'restrict' }),
+  projectId: uuid('project_id')
+    .notNull()
+    .references(() => projects.id, { onDelete: 'restrict' }),
+  periodeLabel: text('periode_label').notNull(),
+  tanggalOpname: timestamp('tanggal_opname', { withTimezone: true }).notNull().defaultNow(),
+  nilaiKumulatif: numeric('nilai_kumulatif', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  nilaiSebelumnya: numeric('nilai_sebelumnya', { precision: 20, scale: 2 })
+    .notNull()
+    .default('0.00'),
+  nilaiPeriodeIni: numeric('nilai_periode_ini', { precision: 20, scale: 2 })
+    .notNull()
+    .default('0.00'),
+  persenKumulatif: numeric('persen_kumulatif', { precision: 10, scale: 4 })
+    .notNull()
+    .default('0.0000'),
+  /** draft | diverifikasi_sm | menunggu_approval | disetujui | ditolak | dibatalkan */
+  status: text('status').notNull().default('draft'),
+  verifiedBy: uuid('verified_by'),
+  verifiedAt: timestamp('verified_at', { withTimezone: true }),
+  approvedBy: uuid('approved_by'),
+  approvedAt: timestamp('approved_at', { withTimezone: true }),
+  lockedAt: timestamp('locked_at', { withTimezone: true }),
+  isReversal: boolean('is_reversal').notNull().default(false),
+  reversedOpnameId: uuid('reversed_opname_id'),
+  reversalReason: text('reversal_reason'),
+  catatan: text('catatan'),
+  isSample: boolean('is_sample').notNull().default(false),
+  version: integer('version').notNull().default(1),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdBy: uuid('created_by'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedBy: uuid('updated_by'),
+  deletedAt: timestamp('deleted_at', { withTimezone: true }),
+})
+
+export const subconOpnameItems = pgTable('subcon_opname_items', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  opnameId: uuid('opname_id')
+    .notNull()
+    .references(() => subconOpnames.id, { onDelete: 'cascade' }),
+  contractItemId: uuid('contract_item_id')
+    .notNull()
+    .references(() => subconContractItems.id, { onDelete: 'restrict' }),
+  volumeKontrakEfektif: numeric('volume_kontrak_efektif', { precision: 20, scale: 4 })
+    .notNull()
+    .default('0.0000'),
+  volumeLalu: numeric('volume_lalu', { precision: 20, scale: 4 }).notNull().default('0.0000'),
+  volumePeriodeIni: numeric('volume_periode_ini', { precision: 20, scale: 4 })
+    .notNull()
+    .default('0.0000'),
+  volumeKumulatif: numeric('volume_kumulatif', { precision: 20, scale: 4 })
+    .notNull()
+    .default('0.0000'),
+  persenKumulatif: numeric('persen_kumulatif', { precision: 10, scale: 4 })
+    .notNull()
+    .default('0.0000'),
+  hargaSatuan: numeric('harga_satuan', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  nilaiKumulatif: numeric('nilai_kumulatif', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  nilaiPeriodeIni: numeric('nilai_periode_ini', { precision: 20, scale: 2 })
+    .notNull()
+    .default('0.00'),
+  catatan: text('catatan'),
+})
+
+export const subconPaymentCertificates = pgTable('subcon_payment_certificates', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  nomor: text('nomor').notNull().unique(),
+  contractId: uuid('contract_id')
+    .notNull()
+    .references(() => subconContracts.id, { onDelete: 'restrict' }),
+  projectId: uuid('project_id')
+    .notNull()
+    .references(() => projects.id, { onDelete: 'restrict' }),
+  vendorId: uuid('vendor_id')
+    .notNull()
+    .references(() => masterVendors.id, { onDelete: 'restrict' }),
+  opnameId: uuid('opname_id').references(() => subconOpnames.id, { onDelete: 'restrict' }),
+  terminKe: integer('termin_ke').notNull().default(1),
+  tanggalSertifikat: timestamp('tanggal_sertifikat', { withTimezone: true }).notNull().defaultNow(),
+  tanggalJatuhTempo: timestamp('tanggal_jatuh_tempo', { withTimezone: true }).notNull(),
+  nilaiPekerjaanKumulatif: numeric('nilai_pekerjaan_kumulatif', { precision: 20, scale: 2 })
+    .notNull()
+    .default('0.00'),
+  nilaiPekerjaanSebelumnya: numeric('nilai_pekerjaan_sebelumnya', { precision: 20, scale: 2 })
+    .notNull()
+    .default('0.00'),
+  nilaiPekerjaanPeriodeIni: numeric('nilai_pekerjaan_periode_ini', { precision: 20, scale: 2 })
+    .notNull()
+    .default('0.00'),
+  potonganUangMuka: numeric('potongan_uang_muka', { precision: 20, scale: 2 })
+    .notNull()
+    .default('0.00'),
+  potonganRetensi: numeric('potongan_retensi', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  potonganDenda: numeric('potongan_denda', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  potonganMaterial: numeric('potongan_material', { precision: 20, scale: 2 })
+    .notNull()
+    .default('0.00'),
+  potonganLain: numeric('potongan_lain', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  dppPeriodeIni: numeric('dpp_periode_ini', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  ppnRatePct: numeric('ppn_rate_pct', { precision: 10, scale: 4 }).notNull().default('0.0000'),
+  nilaiPpn: numeric('nilai_ppn', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  pphRatePct: numeric('pph_rate_pct', { precision: 10, scale: 4 }).notNull().default('0.0000'),
+  nilaiPph: numeric('nilai_pph', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  nilaiDibayar: numeric('nilai_dibayar', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  vendorInvoiceId: uuid('vendor_invoice_id').references(() => vendorInvoices.id, {
+    onDelete: 'set null',
+  }),
+  journalId: uuid('journal_id').references(() => journalEntries.id, { onDelete: 'set null' }),
+  /** draft | menunggu_approval | disetujui | ditolak | dibatalkan */
+  status: text('status').notNull().default('draft'),
+  lockedAt: timestamp('locked_at', { withTimezone: true }),
+  approvedBy: uuid('approved_by'),
+  approvedAt: timestamp('approved_at', { withTimezone: true }),
+  isReversal: boolean('is_reversal').notNull().default(false),
+  reversedCertificateId: uuid('reversed_certificate_id'),
+  reversalReason: text('reversal_reason'),
+  catatan: text('catatan'),
+  isSample: boolean('is_sample').notNull().default(false),
+  version: integer('version').notNull().default(1),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdBy: uuid('created_by'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedBy: uuid('updated_by'),
+  deletedAt: timestamp('deleted_at', { withTimezone: true }),
+})

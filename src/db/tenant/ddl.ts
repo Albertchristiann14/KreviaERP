@@ -1668,6 +1668,104 @@ CREATE INDEX IF NOT EXISTS idx_contract_guarantees_ref ON contract_guarantees (c
 CREATE INDEX IF NOT EXISTS idx_contract_guarantees_expiry ON contract_guarantees (berlaku_sampai);
 `,
   },
+  {
+    version: '021_subcon_opname_termin',
+    sql: `
+CREATE TABLE IF NOT EXISTS subcon_opnames (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  nomor TEXT NOT NULL UNIQUE,
+  contract_id UUID NOT NULL REFERENCES subcon_contracts(id) ON DELETE RESTRICT,
+  project_id UUID NOT NULL REFERENCES projects(id) ON DELETE RESTRICT,
+  periode_label TEXT NOT NULL,
+  tanggal_opname TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  nilai_kumulatif NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  nilai_sebelumnya NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  nilai_periode_ini NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  persen_kumulatif NUMERIC(10, 4) NOT NULL DEFAULT 0.0000,
+  status TEXT NOT NULL DEFAULT 'draft',
+  verified_by UUID,
+  verified_at TIMESTAMPTZ,
+  approved_by UUID,
+  approved_at TIMESTAMPTZ,
+  locked_at TIMESTAMPTZ,
+  is_reversal BOOLEAN NOT NULL DEFAULT FALSE,
+  reversed_opname_id UUID,
+  reversal_reason TEXT,
+  catatan TEXT,
+  is_sample BOOLEAN NOT NULL DEFAULT FALSE,
+  version INTEGER NOT NULL DEFAULT 1,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_by UUID,
+  deleted_at TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS idx_subcon_opnames_contract ON subcon_opnames (contract_id);
+
+CREATE TABLE IF NOT EXISTS subcon_opname_items (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  opname_id UUID NOT NULL REFERENCES subcon_opnames(id) ON DELETE CASCADE,
+  contract_item_id UUID NOT NULL REFERENCES subcon_contract_items(id) ON DELETE RESTRICT,
+  volume_kontrak_efektif NUMERIC(20, 4) NOT NULL DEFAULT 0.0000,
+  volume_lalu NUMERIC(20, 4) NOT NULL DEFAULT 0.0000,
+  volume_periode_ini NUMERIC(20, 4) NOT NULL DEFAULT 0.0000,
+  volume_kumulatif NUMERIC(20, 4) NOT NULL DEFAULT 0.0000,
+  persen_kumulatif NUMERIC(10, 4) NOT NULL DEFAULT 0.0000,
+  harga_satuan NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  nilai_kumulatif NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  nilai_periode_ini NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  catatan TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_subcon_opname_items_opname ON subcon_opname_items (opname_id);
+
+CREATE TABLE IF NOT EXISTS subcon_payment_certificates (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  nomor TEXT NOT NULL UNIQUE,
+  contract_id UUID NOT NULL REFERENCES subcon_contracts(id) ON DELETE RESTRICT,
+  project_id UUID NOT NULL REFERENCES projects(id) ON DELETE RESTRICT,
+  vendor_id UUID NOT NULL REFERENCES master_vendors(id) ON DELETE RESTRICT,
+  opname_id UUID REFERENCES subcon_opnames(id) ON DELETE RESTRICT,
+  termin_ke INTEGER NOT NULL DEFAULT 1,
+  tanggal_sertifikat TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  tanggal_jatuh_tempo TIMESTAMPTZ NOT NULL,
+  nilai_pekerjaan_kumulatif NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  nilai_pekerjaan_sebelumnya NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  nilai_pekerjaan_periode_ini NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  potongan_uang_muka NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  potongan_retensi NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  potongan_denda NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  potongan_material NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  potongan_lain NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  dpp_periode_ini NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  ppn_rate_pct NUMERIC(10, 4) NOT NULL DEFAULT 0.0000,
+  nilai_ppn NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  pph_rate_pct NUMERIC(10, 4) NOT NULL DEFAULT 0.0000,
+  nilai_pph NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  nilai_dibayar NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  vendor_invoice_id UUID REFERENCES vendor_invoices(id) ON DELETE SET NULL,
+  journal_id UUID REFERENCES journal_entries(id) ON DELETE SET NULL,
+  status TEXT NOT NULL DEFAULT 'draft',
+  locked_at TIMESTAMPTZ,
+  approved_by UUID,
+  approved_at TIMESTAMPTZ,
+  is_reversal BOOLEAN NOT NULL DEFAULT FALSE,
+  reversed_certificate_id UUID,
+  reversal_reason TEXT,
+  catatan TEXT,
+  is_sample BOOLEAN NOT NULL DEFAULT FALSE,
+  version INTEGER NOT NULL DEFAULT 1,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_by UUID,
+  deleted_at TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS idx_subcon_cert_contract ON subcon_payment_certificates (contract_id);
+`,
+  },
 ]
 
 export const TENANT_SCHEMA_DDL = TENANT_MIGRATIONS.map((m) => m.sql).join('\n')
