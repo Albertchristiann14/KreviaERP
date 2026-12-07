@@ -2417,3 +2417,135 @@ export const ownerBapItems = pgTable('owner_bap_items', {
     .notNull()
     .default('0.00'),
 })
+
+/* -------------------------------------------------------------------------- */
+/*  Faktur Termin Owner, Retensi Owner & Serah Terima PHO/FHO (Fase 5 Tahap 5)*/
+/* -------------------------------------------------------------------------- */
+
+export const ownerProgressBillings = pgTable('owner_progress_billings', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  nomor: text('nomor').notNull().unique(),
+  contractId: uuid('contract_id')
+    .notNull()
+    .references(() => ownerContracts.id, { onDelete: 'restrict' }),
+  projectId: uuid('project_id')
+    .notNull()
+    .references(() => projects.id, { onDelete: 'restrict' }),
+  customerId: uuid('customer_id')
+    .notNull()
+    .references(() => masterCustomers.id, { onDelete: 'restrict' }),
+  bapId: uuid('bap_id').references(() => ownerBaps.id, { onDelete: 'restrict' }),
+  milestoneId: uuid('milestone_id').references(() => ownerContractMilestones.id, {
+    onDelete: 'set null',
+  }),
+  terminKe: integer('termin_ke').notNull().default(1),
+  fakturPajakNomor: text('faktur_pajak_nomor'),
+  tanggalFaktur: timestamp('tanggal_faktur', { withTimezone: true }).notNull().defaultNow(),
+  tanggalJatuhTempo: timestamp('tanggal_jatuh_tempo', { withTimezone: true }).notNull(),
+  nilaiPrestasiKumulatif: numeric('nilai_prestasi_kumulatif', { precision: 20, scale: 2 })
+    .notNull()
+    .default('0.00'),
+  nilaiTagihanSebelumnya: numeric('nilai_tagihan_sebelumnya', { precision: 20, scale: 2 })
+    .notNull()
+    .default('0.00'),
+  nilaiTagihanPeriodeIni: numeric('nilai_tagihan_periode_ini', { precision: 20, scale: 2 })
+    .notNull()
+    .default('0.00'),
+  potonganUangMuka: numeric('potongan_uang_muka', { precision: 20, scale: 2 })
+    .notNull()
+    .default('0.00'),
+  potonganRetensi: numeric('potongan_retensi', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  potonganLain: numeric('potongan_lain', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  dppPeriodeIni: numeric('dpp_periode_ini', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  ppnRatePct: numeric('ppn_rate_pct', { precision: 10, scale: 4 }).notNull().default('0.0000'),
+  nilaiPpn: numeric('nilai_ppn', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  pphRatePct: numeric('pph_rate_pct', { precision: 10, scale: 4 }).notNull().default('0.0000'),
+  nilaiPph: numeric('nilai_pph', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  jumlahHarusDibayar: numeric('jumlah_harus_dibayar', { precision: 20, scale: 2 })
+    .notNull()
+    .default('0.00'),
+  customerInvoiceId: uuid('customer_invoice_id').references(() => customerInvoices.id, {
+    onDelete: 'set null',
+  }),
+  journalId: uuid('journal_id').references(() => journalEntries.id, { onDelete: 'set null' }),
+  /** draft | menunggu_approval | disetujui | terkirim | ditolak */
+  status: text('status').notNull().default('draft'),
+  lockedAt: timestamp('locked_at', { withTimezone: true }),
+  approvedBy: uuid('approved_by'),
+  approvedAt: timestamp('approved_at', { withTimezone: true }),
+  isReversal: boolean('is_reversal').notNull().default(false),
+  reversedBillingId: uuid('reversed_billing_id'),
+  reversalReason: text('reversal_reason'),
+  catatan: text('catatan'),
+  isSample: boolean('is_sample').notNull().default(false),
+  version: integer('version').notNull().default(1),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdBy: uuid('created_by'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedBy: uuid('updated_by'),
+  deletedAt: timestamp('deleted_at', { withTimezone: true }),
+})
+
+export const ownerRetentionReleases = pgTable('owner_retention_releases', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  nomor: text('nomor').notNull().unique(),
+  contractId: uuid('contract_id')
+    .notNull()
+    .references(() => ownerContracts.id, { onDelete: 'restrict' }),
+  projectId: uuid('project_id')
+    .notNull()
+    .references(() => projects.id, { onDelete: 'restrict' }),
+  customerId: uuid('customer_id')
+    .notNull()
+    .references(() => masterCustomers.id, { onDelete: 'restrict' }),
+  tanggalTagih: timestamp('tanggal_tagih', { withTimezone: true }).notNull().defaultNow(),
+  tanggalJatuhTempo: timestamp('tanggal_jatuh_tempo', { withTimezone: true }).notNull(),
+  nilaiPencairan: numeric('nilai_pencairan', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  customerInvoiceId: uuid('customer_invoice_id').references(() => customerInvoices.id, {
+    onDelete: 'set null',
+  }),
+  journalId: uuid('journal_id').references(() => journalEntries.id, { onDelete: 'set null' }),
+  catatan: text('catatan'),
+  /** draft | menunggu_approval | disetujui | ditolak */
+  status: text('status').notNull().default('draft'),
+  lockedAt: timestamp('locked_at', { withTimezone: true }),
+  approvedBy: uuid('approved_by'),
+  approvedAt: timestamp('approved_at', { withTimezone: true }),
+  isSample: boolean('is_sample').notNull().default(false),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdBy: uuid('created_by'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedBy: uuid('updated_by'),
+  deletedAt: timestamp('deleted_at', { withTimezone: true }),
+})
+
+export const projectHandovers = pgTable('project_handovers', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  nomor: text('nomor').notNull().unique(),
+  contractId: uuid('contract_id')
+    .notNull()
+    .references(() => ownerContracts.id, { onDelete: 'restrict' }),
+  projectId: uuid('project_id')
+    .notNull()
+    .references(() => projects.id, { onDelete: 'restrict' }),
+  customerId: uuid('customer_id')
+    .notNull()
+    .references(() => masterCustomers.id, { onDelete: 'restrict' }),
+  /** PHO | FHO */
+  jenis: text('jenis').notNull().default('PHO'),
+  tanggalSerahTerima: timestamp('tanggal_serah_terima', { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  tanggalRetensiCair: timestamp('tanggal_retensi_cair', { withTimezone: true }),
+  catatanPemeriksaan: text('catatan_pemeriksaan'),
+  /** draft | menunggu_approval | disetujui | ditolak */
+  status: text('status').notNull().default('draft'),
+  lockedAt: timestamp('locked_at', { withTimezone: true }),
+  approvedBy: uuid('approved_by'),
+  approvedAt: timestamp('approved_at', { withTimezone: true }),
+  isSample: boolean('is_sample').notNull().default(false),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdBy: uuid('created_by'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedBy: uuid('updated_by'),
+})

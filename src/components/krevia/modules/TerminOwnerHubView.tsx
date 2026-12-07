@@ -6,6 +6,10 @@ import { toast } from 'sonner'
 import { AttachmentPanel } from '@/components/krevia/AttachmentPanel'
 import { AuditHistoryTab } from '@/components/krevia/AuditHistoryTab'
 import { KpiCard } from '@/components/krevia/KpiCard'
+import {
+  TerminOwnerBillingSection,
+  TerminOwnerRetentionHandoverSection,
+} from './TerminOwnerBillingRetentionSection'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -458,14 +462,10 @@ export function TerminOwnerHubView({
         </TabsContent>
 
         <TabsContent value="billing">
-          <Card className="p-6 text-sm text-muted">
-            Menu <strong>Faktur Termin (Progress Billing)</strong> disiapkan pada Tahap 5 (jurnal AR, pemotongan uang muka &amp; retensi owner, serta pelacakan pembayaran).
-          </Card>
+          <TerminOwnerBillingSection />
         </TabsContent>
         <TabsContent value="retensi">
-          <Card className="p-6 text-sm text-muted">
-            Menu <strong>Retensi Owner &amp; Serah Terima PHO/FHO</strong> disiapkan pada Tahap 5.
-          </Card>
+          <TerminOwnerRetentionHandoverSection />
         </TabsContent>
       </Tabs>
 

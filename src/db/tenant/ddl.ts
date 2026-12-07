@@ -1949,6 +1949,100 @@ CREATE TABLE IF NOT EXISTS owner_bap_items (
 );
 `,
   },
+  {
+    version: '024_owner_billing_retention_handover',
+    sql: `
+CREATE TABLE IF NOT EXISTS owner_progress_billings (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  nomor TEXT NOT NULL UNIQUE,
+  contract_id UUID NOT NULL REFERENCES owner_contracts(id) ON DELETE RESTRICT,
+  project_id UUID NOT NULL REFERENCES projects(id) ON DELETE RESTRICT,
+  customer_id UUID NOT NULL REFERENCES master_customers(id) ON DELETE RESTRICT,
+  bap_id UUID REFERENCES owner_baps(id) ON DELETE RESTRICT,
+  milestone_id UUID REFERENCES owner_contract_milestones(id) ON DELETE SET NULL,
+  termin_ke INTEGER NOT NULL DEFAULT 1,
+  faktur_pajak_nomor TEXT,
+  tanggal_faktur TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  tanggal_jatuh_tempo TIMESTAMPTZ NOT NULL,
+  nilai_prestasi_kumulatif NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  nilai_tagihan_sebelumnya NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  nilai_tagihan_periode_ini NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  potongan_uang_muka NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  potongan_retensi NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  potongan_lain NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  dpp_periode_ini NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  ppn_rate_pct NUMERIC(10, 4) NOT NULL DEFAULT 0.0000,
+  nilai_ppn NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  pph_rate_pct NUMERIC(10, 4) NOT NULL DEFAULT 0.0000,
+  nilai_pph NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  jumlah_harus_dibayar NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  customer_invoice_id UUID REFERENCES customer_invoices(id) ON DELETE SET NULL,
+  journal_id UUID REFERENCES journal_entries(id) ON DELETE SET NULL,
+  status TEXT NOT NULL DEFAULT 'draft',
+  locked_at TIMESTAMPTZ,
+  approved_by UUID,
+  approved_at TIMESTAMPTZ,
+  is_reversal BOOLEAN NOT NULL DEFAULT FALSE,
+  reversed_billing_id UUID,
+  reversal_reason TEXT,
+  catatan TEXT,
+  is_sample BOOLEAN NOT NULL DEFAULT FALSE,
+  version INTEGER NOT NULL DEFAULT 1,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_by UUID,
+  deleted_at TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS idx_owner_billings_contract ON owner_progress_billings (contract_id);
+
+CREATE TABLE IF NOT EXISTS owner_retention_releases (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  nomor TEXT NOT NULL UNIQUE,
+  contract_id UUID NOT NULL REFERENCES owner_contracts(id) ON DELETE RESTRICT,
+  project_id UUID NOT NULL REFERENCES projects(id) ON DELETE RESTRICT,
+  customer_id UUID NOT NULL REFERENCES master_customers(id) ON DELETE RESTRICT,
+  tanggal_tagih TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  tanggal_jatuh_tempo TIMESTAMPTZ NOT NULL,
+  nilai_pencairan NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  customer_invoice_id UUID REFERENCES customer_invoices(id) ON DELETE SET NULL,
+  journal_id UUID REFERENCES journal_entries(id) ON DELETE SET NULL,
+  catatan TEXT,
+  status TEXT NOT NULL DEFAULT 'draft',
+  locked_at TIMESTAMPTZ,
+  approved_by UUID,
+  approved_at TIMESTAMPTZ,
+  is_sample BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_by UUID,
+  deleted_at TIMESTAMPTZ
+);
+
+CREATE TABLE IF NOT EXISTS project_handovers (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  nomor TEXT NOT NULL UNIQUE,
+  contract_id UUID NOT NULL REFERENCES owner_contracts(id) ON DELETE RESTRICT,
+  project_id UUID NOT NULL REFERENCES projects(id) ON DELETE RESTRICT,
+  customer_id UUID NOT NULL REFERENCES master_customers(id) ON DELETE RESTRICT,
+  jenis TEXT NOT NULL DEFAULT 'PHO',
+  tanggal_serah_terima TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  tanggal_retensi_cair TIMESTAMPTZ,
+  catatan_pemeriksaan TEXT,
+  status TEXT NOT NULL DEFAULT 'draft',
+  locked_at TIMESTAMPTZ,
+  approved_by UUID,
+  approved_at TIMESTAMPTZ,
+  is_sample BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_by UUID
+);
+`,
+  },
 ]
 
 export const TENANT_SCHEMA_DDL = TENANT_MIGRATIONS.map((m) => m.sql).join('\n')

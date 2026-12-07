@@ -5,6 +5,7 @@ import {
   accountMappings,
   accountingOutbox,
   cashBankAccounts,
+  customerInvoices,
   goodsReceiptItems,
   goodsReceipts,
   journalEntries,
@@ -12,8 +13,12 @@ import {
   materialIssueItems,
   materialIssues,
   nonPoPurchases,
+  ownerContracts,
   ownerDownPayments,
+  ownerProgressBillings,
+  ownerRetentionReleases,
   purchaseOrders,
+  revenueRecognitions,
   stockOpnameItems,
   stockOpnames,
   subconPaymentCertificates,
@@ -526,6 +531,126 @@ async function resolveOutboxEventJournalSpec(
     }
   }
 
+  if (event.eventType === 'owner_billing_approved') {
+    const [b] = await tdb
+      .select()
+      .from(ownerProgressBillings)
+      .where(eq(ownerProgressBillings.id, event.sourceDocId))
+      .limit(1)
+    if (!b) throw new BusinessRuleError(`Faktur Termin ${event.sourceDocNumber} tidak ditemukan.`)
+
+    const [contract] = await tdb
+      .select()
+      .from(ownerContracts)
+      .where(eq(ownerContracts.id, b.contractId))
+      .limit(1)
+
+    const piutangUsahaAcc = requireMappedAccount(mappings, 'piutang_usaha')
+    const piutangRetensiAcc = requireMappedAccount(mappings, 'piutang_retensi')
+    const umCustomerAcc = requireMappedAccount(mappings, 'uang_muka_customer')
+    const ppnKeluaranAcc = requireMappedAccount(mappings, 'ppn_keluaran')
+    const pendapatanAcc = requireMappedAccount(mappings, 'pendapatan_kontrak')
+    const unbilledArAcc = mappings.get('piutang_belum_ditagih') ?? pendapatanAcc
+    const piutangPphAcc = mappings.get('piutang_pph') ?? piutangUsahaAcc
+
+    // Cegah double counting pendapatan dengan pengakuan pendapatan periodik PSAK 72 Fase 4
+    let unbilledCreditAmt = '0.00'
+    let directRevenueAmt = normalizeMoney(
+      toNumber(b.nilaiTagihanPeriodeIni) - toNumber(b.potonganLain),
+    )
+
+    if (contract?.revenueModeRule === 'close_unbilled_ar') {
+      const revs = await tdb
+        .select({ pendapatanPeriodeIni: revenueRecognitions.pendapatanPeriodeIni })
+        .from(revenueRecognitions)
+        .where(
+          and(
+            eq(revenueRecognitions.projectId, b.projectId),
+            inArray(revenueRecognitions.status, ['disetujui', 'posted']),
+          ),
+        )
+      const totalRecognized = sumMoney(revs.map((r) => r.pendapatanPeriodeIni))
+      if (toNumber(totalRecognized) > 0) {
+        unbilledCreditAmt =
+          toNumber(directRevenueAmt) <= toNumber(totalRecognized)
+            ? directRevenueAmt
+            : totalRecognized
+        directRevenueAmt = normalizeMoney(toNumber(directRevenueAmt) - toNumber(unbilledCreditAmt))
+      }
+    }
+
+    const lines: JournalLineInput[] = []
+    const addDebit = (accountId: string, amount: string, desc: string) => {
+      if (toNumber(amount) <= 0) return
+      lines.push({
+        accountId,
+        projectId: b.projectId,
+        debit: normalizeMoney(amount),
+        kredit: '0.00',
+        deskripsi: desc,
+      })
+    }
+    const addCredit = (accountId: string, amount: string, desc: string) => {
+      if (toNumber(amount) <= 0) return
+      lines.push({
+        accountId,
+        projectId: b.projectId,
+        debit: '0.00',
+        kredit: normalizeMoney(amount),
+        deskripsi: desc,
+      })
+    }
+
+    addDebit(piutangUsahaAcc, b.jumlahHarusDibayar, `Piutang Termin ${b.nomor}`)
+    addDebit(piutangRetensiAcc, b.potonganRetensi, `Piutang Retensi ${b.nomor}`)
+    addDebit(umCustomerAcc, b.potonganUangMuka, `Potongan UM Owner ${b.nomor}`)
+    addDebit(piutangPphAcc, b.nilaiPph, `Bukti Potong PPh Owner ${b.nomor}`)
+
+    addCredit(unbilledArAcc, unbilledCreditAmt, `Penutupan Aset Kontrak / Unbilled AR ${b.nomor}`)
+    addCredit(pendapatanAcc, directRevenueAmt, `Pendapatan Termin ${b.nomor}`)
+    addCredit(ppnKeluaranAcc, b.nilaiPpn, `PPN Keluaran ${b.nomor}`)
+
+    return {
+      tanggal: b.tanggalFaktur,
+      deskripsi: `Faktur Termin Owner ${b.nomor}`,
+      lines,
+    }
+  }
+
+  if (event.eventType === 'owner_retention_released') {
+    const [rel] = await tdb
+      .select()
+      .from(ownerRetentionReleases)
+      .where(eq(ownerRetentionReleases.id, event.sourceDocId))
+      .limit(1)
+    if (!rel) throw new BusinessRuleError(`Pencairan Retensi Owner ${event.sourceDocNumber} tidak ditemukan.`)
+
+    const piutangUsahaAcc = requireMappedAccount(mappings, 'piutang_usaha')
+    const piutangRetensiAcc = requireMappedAccount(mappings, 'piutang_retensi')
+    const amt = normalizeMoney(rel.nilaiPencairan)
+
+    return {
+      tanggal: rel.tanggalTagih,
+      deskripsi: `Penagihan Retensi Owner ${rel.nomor}`,
+      lines: [
+        {
+          accountId: piutangUsahaAcc,
+          projectId: rel.projectId,
+          debit: amt,
+          kredit: '0.00',
+          deskripsi: `Piutang Retensi Jatuh Tempo ${rel.nomor}`,
+        },
+        {
+          accountId: piutangRetensiAcc,
+          projectId: rel.projectId,
+          debit: '0.00',
+          kredit: amt,
+          deskripsi: `Pelepasan Piutang Retensi ${rel.nomor}`,
+        },
+      ],
+    }
+  }
+
   throw new BusinessRuleError(`Event outbox "${event.eventType}" tidak didukung.`)
 }
 
@@ -641,6 +766,30 @@ export async function processSingleOutboxEvent(
         .update(ownerDownPayments)
         .set({ journalId: journal.id })
         .where(eq(ownerDownPayments.id, event.sourceDocId))
+    } else if (event.eventType === 'owner_billing_approved') {
+      await tdb
+        .update(ownerProgressBillings)
+        .set({ journalId: journal.id })
+        .where(eq(ownerProgressBillings.id, event.sourceDocId))
+      const payload = (event.payloadJson ?? {}) as { customerInvoiceId?: string }
+      if (payload.customerInvoiceId) {
+        await tdb
+          .update(customerInvoices)
+          .set({ journalId: journal.id })
+          .where(eq(customerInvoices.id, payload.customerInvoiceId))
+      }
+    } else if (event.eventType === 'owner_retention_released') {
+      await tdb
+        .update(ownerRetentionReleases)
+        .set({ journalId: journal.id })
+        .where(eq(ownerRetentionReleases.id, event.sourceDocId))
+      const payload = (event.payloadJson ?? {}) as { customerInvoiceId?: string }
+      if (payload.customerInvoiceId) {
+        await tdb
+          .update(customerInvoices)
+          .set({ journalId: journal.id })
+          .where(eq(customerInvoices.id, payload.customerInvoiceId))
+      }
     }
 
     await client.query('RELEASE SAVEPOINT sp_outbox_event')

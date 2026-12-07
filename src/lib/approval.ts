@@ -16,6 +16,9 @@ import {
   ownerBaps,
   ownerContracts,
   ownerDownPayments,
+  ownerProgressBillings,
+  ownerRetentionReleases,
+  projectHandovers,
   purchaseOrders,
   purchaseRequests,
   reimbursements,
@@ -449,6 +452,39 @@ export async function processApprovalAction(
           updatedAt: new Date(),
         })
         .where(eq(ownerBaps.id, req.entityId))
+    } else if (docTypeUpper === 'OWNER_BILLING') {
+      await tdb
+        .update(ownerProgressBillings)
+        .set({
+          status: nextStatus === 'disetujui' ? 'disetujui' : nextStatus === 'ditolak' ? 'ditolak' : 'draft',
+          lockedAt: nextStatus === 'disetujui' ? new Date() : null,
+          approvedAt: nextStatus === 'disetujui' ? new Date() : null,
+          approvedBy: nextStatus === 'disetujui' ? input.actorId : null,
+          updatedAt: new Date(),
+        })
+        .where(eq(ownerProgressBillings.id, req.entityId))
+    } else if (docTypeUpper === 'OWNER_RETENTION_RELEASE') {
+      await tdb
+        .update(ownerRetentionReleases)
+        .set({
+          status: nextStatus === 'disetujui' ? 'disetujui' : nextStatus === 'ditolak' ? 'ditolak' : 'draft',
+          lockedAt: nextStatus === 'disetujui' ? new Date() : null,
+          approvedAt: nextStatus === 'disetujui' ? new Date() : null,
+          approvedBy: nextStatus === 'disetujui' ? input.actorId : null,
+          updatedAt: new Date(),
+        })
+        .where(eq(ownerRetentionReleases.id, req.entityId))
+    } else if (docTypeUpper === 'PROJECT_HANDOVER') {
+      await tdb
+        .update(projectHandovers)
+        .set({
+          status: nextStatus === 'disetujui' ? 'disetujui' : nextStatus === 'ditolak' ? 'ditolak' : 'draft',
+          lockedAt: nextStatus === 'disetujui' ? new Date() : null,
+          approvedAt: nextStatus === 'disetujui' ? new Date() : null,
+          approvedBy: nextStatus === 'disetujui' ? input.actorId : null,
+          updatedAt: new Date(),
+        })
+        .where(eq(projectHandovers.id, req.entityId))
     }
   }
 
