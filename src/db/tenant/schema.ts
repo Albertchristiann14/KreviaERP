@@ -3160,3 +3160,121 @@ export const qcMaterialTests = pgTable('qc_material_tests', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   createdBy: uuid('created_by'),
 })
+
+/* -------------------------------------------------------------------------- */
+/*  K3 Konstruksi (HSE): Insiden, Inspeksi, PTW, Pekerja, TBM (Tahap 5)       */
+/* -------------------------------------------------------------------------- */
+
+export const hseIncidents = pgTable('hse_incidents', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  nomor: text('nomor').notNull().unique(),
+  projectId: uuid('project_id')
+    .notNull()
+    .references(() => projects.id, { onDelete: 'restrict' }),
+  vendorId: uuid('vendor_id').references(() => masterVendors.id, { onDelete: 'set null' }),
+  /** near_miss | first_aid | medical_treatment | lost_time_injury | kerusakan_properti | kebakaran | lingkungan | fatalitas */
+  jenis: text('jenis').notNull().default('near_miss'),
+  waktuKejadian: timestamp('waktu_kejadian', { withTimezone: true }).notNull().defaultNow(),
+  lokasi: text('lokasi').notNull().default(''),
+  kronologi: text('kronologi').notNull(),
+  korbanNama: text('korban_nama'),
+  bagianTubuhCedera: text('bagian_tubuh_cedera'),
+  tingkatCedera: text('tingkat_cedera'),
+  hariKerjaHilang: integer('hari_kerja_hilang').notNull().default(0),
+  akarMasalah: text('akar_masalah'),
+  capaTindakan: text('capa_tindakan'),
+  tenggatCapa: timestamp('tenggat_capa', { withTimezone: true }),
+  status: text('status').notNull().default('dilaporkan'),
+  clientId: uuid('client_id').unique(),
+  isSample: boolean('is_sample').notNull().default(false),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdBy: uuid('created_by'),
+})
+
+export const hseInspections = pgTable('hse_inspections', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  nomor: text('nomor').notNull().unique(),
+  projectId: uuid('project_id')
+    .notNull()
+    .references(() => projects.id, { onDelete: 'restrict' }),
+  kategori: text('kategori').notNull().default('apd'),
+  skorPct: numeric('skor_pct', { precision: 6, scale: 2 }).notNull().default('100.00'),
+  temuan: text('temuan'),
+  capaTindakan: text('capa_tindakan'),
+  status: text('status').notNull().default('terbuka'),
+  clientId: uuid('client_id').unique(),
+  isSample: boolean('is_sample').notNull().default(false),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdBy: uuid('created_by'),
+})
+
+export const hseWorkPermits = pgTable('hse_work_permits', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  nomor: text('nomor').notNull().unique(),
+  projectId: uuid('project_id')
+    .notNull()
+    .references(() => projects.id, { onDelete: 'restrict' }),
+  jenisKerja: text('jenis_kerja').notNull().default('kerja_panas'),
+  lokasi: text('lokasi').notNull().default(''),
+  berlakuMulai: timestamp('berlaku_mulai', { withTimezone: true }).notNull(),
+  berlakuSampai: timestamp('berlaku_sampai', { withTimezone: true }).notNull(),
+  pekerjaDanPengawas: text('pekerja_dan_pengawas').notNull().default(''),
+  jsaLangkahRisiko: jsonb('jsa_langkah_risiko').$type<Array<{ langkah: string; bahaya: string; kendali: string }>>().notNull().default([]),
+  persyaratanApd: text('persyaratan_apd').notNull().default(''),
+  /** diajukan | disetujui | ditolak | kedaluwarsa | ditutup */
+  status: text('status').notNull().default('diajukan'),
+  approvedBy: uuid('approved_by'),
+  approvedAt: timestamp('approved_at', { withTimezone: true }),
+  closedAt: timestamp('closed_at', { withTimezone: true }),
+  isSample: boolean('is_sample').notNull().default(false),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdBy: uuid('created_by'),
+})
+
+export const hseSiteWorkers = pgTable('hse_site_workers', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  projectId: uuid('project_id')
+    .notNull()
+    .references(() => projects.id, { onDelete: 'restrict' }),
+  vendorId: uuid('vendor_id').references(() => masterVendors.id, { onDelete: 'set null' }),
+  nama: text('nama').notNull(),
+  jabatan: text('jabatan').notNull().default('Pekerja'),
+  nomorIdentitas: text('nomor_identitas'),
+  nomorSertifikat: text('nomor_sertifikat'),
+  sertifikatBerlakuSampai: timestamp('sertifikat_berlaku_sampai', { withTimezone: true }),
+  tanggalInduksi: timestamp('tanggal_induksi', { withTimezone: true }).notNull().defaultNow(),
+  induksiBerlakuSampai: timestamp('induksi_berlaku_sampai', { withTimezone: true }),
+  bolehMasukSite: boolean('boleh_masuk_site').notNull().default(true),
+  isSample: boolean('is_sample').notNull().default(false),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
+export const hseToolboxMeetings = pgTable('hse_toolbox_meetings', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  nomor: text('nomor').notNull().unique(),
+  projectId: uuid('project_id')
+    .notNull()
+    .references(() => projects.id, { onDelete: 'restrict' }),
+  tanggal: timestamp('tanggal', { withTimezone: true }).notNull().defaultNow(),
+  topik: text('topik').notNull(),
+  pembicara: text('pembicara').notNull().default(''),
+  jumlahPeserta: integer('jumlah_peserta').notNull().default(0),
+  daftarPeserta: jsonb('daftar_peserta').$type<string[]>().notNull().default([]),
+  clientId: uuid('client_id').unique(),
+  isSample: boolean('is_sample').notNull().default(false),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdBy: uuid('created_by'),
+})
+
+export const hsePpeDistributions = pgTable('hse_ppe_distributions', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  projectId: uuid('project_id')
+    .notNull()
+    .references(() => projects.id, { onDelete: 'restrict' }),
+  workerId: uuid('worker_id').references(() => hseSiteWorkers.id, { onDelete: 'set null' }),
+  namaApd: text('nama_apd').notNull(),
+  jumlah: integer('jumlah').notNull().default(1),
+  tanggalSerah: timestamp('tanggal_serah', { withTimezone: true }).notNull().defaultNow(),
+  jadwalPeriksa: timestamp('jadwal_periksa', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+})

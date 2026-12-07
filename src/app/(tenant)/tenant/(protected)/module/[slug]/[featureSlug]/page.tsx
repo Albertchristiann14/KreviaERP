@@ -19,6 +19,7 @@ import { VariationOrderHubView } from '@/components/krevia/modules/VariationOrde
 import { DailyReportHubView } from '@/components/krevia/modules/DailyReportHubView'
 import { ProjectDocsHubView } from '@/components/krevia/modules/ProjectDocsHubView'
 import { QcHubView } from '@/components/krevia/modules/QcHubView'
+import { HseHubView } from '@/components/krevia/modules/HseHubView'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 
@@ -162,6 +163,19 @@ export default async function FeaturePlaceholderPage({
             ? 'uji'
             : 'inspeksi'
     return <QcHubView defaultTab={qcTab} />
+  }
+  if (module.slug === 'k3-konstruksi') {
+    const hseTab =
+      featureSlug === 'izin-kerja'
+        ? 'ptw'
+        : featureSlug === 'inspeksi-k3'
+          ? 'inspeksi'
+          : featureSlug === 'toolbox-meeting'
+            ? 'toolbox'
+            : featureSlug === 'pekerja-sertifikat'
+              ? 'pekerja'
+              : 'insiden'
+    return <HseHubView defaultTab={hseTab} />
   }
   if (module.slug === 'purchase-procurement') {
     return (

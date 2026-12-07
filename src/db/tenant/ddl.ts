@@ -2540,6 +2540,110 @@ CREATE TABLE IF NOT EXISTS qc_material_tests (
 );
 `,
   },
+  {
+    version: '030_hse_k3_konstruksi',
+    sql: `
+CREATE TABLE IF NOT EXISTS hse_incidents (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  nomor TEXT NOT NULL UNIQUE,
+  project_id UUID NOT NULL REFERENCES projects(id) ON DELETE RESTRICT,
+  vendor_id UUID REFERENCES master_vendors(id) ON DELETE SET NULL,
+  jenis TEXT NOT NULL DEFAULT 'near_miss',
+  waktu_kejadian TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  lokasi TEXT NOT NULL DEFAULT '',
+  kronologi TEXT NOT NULL,
+  korban_nama TEXT,
+  bagian_tubuh_cedera TEXT,
+  tingkat_cedera TEXT,
+  hari_kerja_hilang INTEGER NOT NULL DEFAULT 0,
+  akar_masalah TEXT,
+  capa_tindakan TEXT,
+  tenggat_capa TIMESTAMPTZ,
+  status TEXT NOT NULL DEFAULT 'dilaporkan',
+  client_id UUID UNIQUE,
+  is_sample BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID
+);
+
+CREATE TABLE IF NOT EXISTS hse_inspections (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  nomor TEXT NOT NULL UNIQUE,
+  project_id UUID NOT NULL REFERENCES projects(id) ON DELETE RESTRICT,
+  kategori TEXT NOT NULL DEFAULT 'apd',
+  skor_pct NUMERIC(6, 2) NOT NULL DEFAULT 100.00,
+  temuan TEXT,
+  capa_tindakan TEXT,
+  status TEXT NOT NULL DEFAULT 'terbuka',
+  client_id UUID UNIQUE,
+  is_sample BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID
+);
+
+CREATE TABLE IF NOT EXISTS hse_work_permits (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  nomor TEXT NOT NULL UNIQUE,
+  project_id UUID NOT NULL REFERENCES projects(id) ON DELETE RESTRICT,
+  jenis_kerja TEXT NOT NULL DEFAULT 'kerja_panas',
+  lokasi TEXT NOT NULL DEFAULT '',
+  berlaku_mulai TIMESTAMPTZ NOT NULL,
+  berlaku_sampai TIMESTAMPTZ NOT NULL,
+  pekerja_dan_pengawas TEXT NOT NULL DEFAULT '',
+  jsa_langkah_risiko JSONB NOT NULL DEFAULT '[]'::jsonb,
+  persyaratan_apd TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'diajukan',
+  approved_by UUID,
+  approved_at TIMESTAMPTZ,
+  closed_at TIMESTAMPTZ,
+  is_sample BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID
+);
+
+CREATE TABLE IF NOT EXISTS hse_site_workers (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  project_id UUID NOT NULL REFERENCES projects(id) ON DELETE RESTRICT,
+  vendor_id UUID REFERENCES master_vendors(id) ON DELETE SET NULL,
+  nama TEXT NOT NULL,
+  jabatan TEXT NOT NULL DEFAULT 'Pekerja',
+  nomor_identitas TEXT,
+  nomor_sertifikat TEXT,
+  sertifikat_berlaku_sampai TIMESTAMPTZ,
+  tanggal_induksi TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  induksi_berlaku_sampai TIMESTAMPTZ,
+  boleh_masuk_site BOOLEAN NOT NULL DEFAULT TRUE,
+  is_sample BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS hse_toolbox_meetings (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  nomor TEXT NOT NULL UNIQUE,
+  project_id UUID NOT NULL REFERENCES projects(id) ON DELETE RESTRICT,
+  tanggal TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  topik TEXT NOT NULL,
+  pembicara TEXT NOT NULL DEFAULT '',
+  jumlah_peserta INTEGER NOT NULL DEFAULT 0,
+  daftar_peserta JSONB NOT NULL DEFAULT '[]'::jsonb,
+  client_id UUID UNIQUE,
+  is_sample BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID
+);
+
+CREATE TABLE IF NOT EXISTS hse_ppe_distributions (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  project_id UUID NOT NULL REFERENCES projects(id) ON DELETE RESTRICT,
+  worker_id UUID REFERENCES hse_site_workers(id) ON DELETE SET NULL,
+  nama_apd TEXT NOT NULL,
+  jumlah INTEGER NOT NULL DEFAULT 1,
+  tanggal_serah TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  jadwal_periksa TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+`,
+  },
 ]
 
 export const TENANT_SCHEMA_DDL = TENANT_MIGRATIONS.map((m) => m.sql).join('\n')
