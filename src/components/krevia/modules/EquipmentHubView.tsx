@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { FieldExecutivePanel } from '@/components/krevia/modules/FieldExecutivePanel'
 
 export type EquipmentTabKey =
   | 'alat'
@@ -436,6 +437,8 @@ export function EquipmentHubView({
           </div>
         </Card>
       </div>
+
+      <FieldExecutivePanel />
 
       {/* Tabs */}
       <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-2">
