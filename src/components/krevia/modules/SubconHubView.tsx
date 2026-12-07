@@ -17,6 +17,7 @@ import { toast } from 'sonner'
 import { AttachmentPanel } from '@/components/krevia/AttachmentPanel'
 import { AuditHistoryTab } from '@/components/krevia/AuditHistoryTab'
 import { KpiCard } from '@/components/krevia/KpiCard'
+import { ContractCashflowWarningsPanel } from './ContractCashflowWarningsPanel'
 import { SubconOpnameSection, SubconTerminSection } from './SubconOpnameTerminSection'
 import { SubconRetentionPenaltySection } from './SubconRetentionPenaltySection'
 import { Badge } from '@/components/ui/badge'
@@ -157,7 +158,7 @@ const STATUS_BADGE: Record<string, 'default' | 'success' | 'warning' | 'danger' 
 export function SubconHubView({
   defaultTab = 'kontrak',
 }: {
-  defaultTab?: 'kontrak' | 'jaminan' | 'opname' | 'termin' | 'retensi'
+  defaultTab?: 'kontrak' | 'jaminan' | 'opname' | 'termin' | 'retensi' | 'cashflow'
 }) {
   const [tab, setTab] = useState(defaultTab)
   const [rows, setRows] = useState<SubconContractRow[]>([])
@@ -464,6 +465,7 @@ export function SubconHubView({
           <TabsTrigger value="opname">Opname Progres</TabsTrigger>
           <TabsTrigger value="termin">Termin Subkon</TabsTrigger>
           <TabsTrigger value="retensi">Retensi &amp; Denda</TabsTrigger>
+          <TabsTrigger value="cashflow">Cashflow &amp; Peringatan Dini</TabsTrigger>
         </TabsList>
 
         <TabsContent value="kontrak" className="space-y-4">
@@ -653,6 +655,11 @@ export function SubconHubView({
         </TabsContent>
         <TabsContent value="retensi">
           <SubconRetentionPenaltySection />
+        </TabsContent>
+        <TabsContent value="cashflow">
+          <ContractCashflowWarningsPanel
+            subconContracts={rows.map((r) => ({ id: r.id, nomor: r.nomor, judul: r.judul }))}
+          />
         </TabsContent>
       </Tabs>
 
