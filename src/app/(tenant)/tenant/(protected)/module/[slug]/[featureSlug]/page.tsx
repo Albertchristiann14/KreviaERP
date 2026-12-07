@@ -17,6 +17,7 @@ import { SubconHubView } from '@/components/krevia/modules/SubconHubView'
 import { TerminOwnerHubView } from '@/components/krevia/modules/TerminOwnerHubView'
 import { VariationOrderHubView } from '@/components/krevia/modules/VariationOrderHubView'
 import { DailyReportHubView } from '@/components/krevia/modules/DailyReportHubView'
+import { ProjectDocsHubView } from '@/components/krevia/modules/ProjectDocsHubView'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 
@@ -136,6 +137,19 @@ export default async function FeaturePlaceholderPage({
           ? 'galeri'
           : 'harian'
     return <DailyReportHubView defaultTab={repTab} />
+  }
+  if (module.slug === 'dokumen-proyek') {
+    const docTab =
+      featureSlug === 'transmittal'
+        ? 'transmittal'
+        : featureSlug === 'rfi'
+          ? 'rfi'
+          : featureSlug === 'submittal' || featureSlug === 'shop-drawing'
+            ? 'submittal'
+            : featureSlug === 'notulen'
+              ? 'notulen'
+              : 'gambar'
+    return <ProjectDocsHubView defaultTab={docTab} />
   }
   if (module.slug === 'purchase-procurement') {
     return (

@@ -2300,6 +2300,123 @@ CREATE TABLE IF NOT EXISTS weekly_reports (
 );
 `,
   },
+  {
+    version: '028_project_documents_hub',
+    sql: `
+CREATE TABLE IF NOT EXISTS project_drawings (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  project_id UUID NOT NULL REFERENCES projects(id) ON DELETE RESTRICT,
+  nomor_gambar TEXT NOT NULL,
+  judul TEXT NOT NULL,
+  disiplin TEXT NOT NULL DEFAULT 'struktur',
+  skala TEXT NOT NULL DEFAULT '1:100',
+  revisi TEXT NOT NULL DEFAULT '0',
+  status TEXT NOT NULL DEFAULT 'for_review',
+  is_current BOOLEAN NOT NULL DEFAULT TRUE,
+  file_hash TEXT,
+  attachment_id UUID REFERENCES attachments(id) ON DELETE SET NULL,
+  acknowledged_by_emails JSONB NOT NULL DEFAULT '[]'::jsonb,
+  is_sample BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID,
+  deleted_at TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS idx_proj_drawings_num ON project_drawings (project_id, nomor_gambar);
+
+CREATE TABLE IF NOT EXISTS project_transmittals (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  nomor TEXT NOT NULL UNIQUE,
+  project_id UUID NOT NULL REFERENCES projects(id) ON DELETE RESTRICT,
+  tujuan_pihak TEXT NOT NULL DEFAULT 'owner',
+  nama_penerima TEXT NOT NULL,
+  maksud TEXT NOT NULL DEFAULT 'persetujuan',
+  daftar_dokumen JSONB NOT NULL DEFAULT '[]'::jsonb,
+  tanggal_kirim TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  batas_respons TIMESTAMPTZ,
+  tanda_terima TEXT,
+  status TEXT NOT NULL DEFAULT 'dikirim',
+  is_sample BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID
+);
+
+CREATE TABLE IF NOT EXISTS project_rfis (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  nomor TEXT NOT NULL UNIQUE,
+  project_id UUID NOT NULL REFERENCES projects(id) ON DELETE RESTRICT,
+  drawing_id UUID REFERENCES project_drawings(id) ON DELETE SET NULL,
+  wbs_item_id UUID REFERENCES wbs_items(id) ON DELETE SET NULL,
+  judul TEXT NOT NULL,
+  pertanyaan TEXT NOT NULL,
+  tanggal_diajukan TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  tenggat_jawaban TIMESTAMPTZ NOT NULL,
+  penjawab TEXT,
+  jawaban TEXT,
+  answered_at TIMESTAMPTZ,
+  has_cost_time_impact BOOLEAN NOT NULL DEFAULT FALSE,
+  vo_id UUID REFERENCES variation_orders(id) ON DELETE SET NULL,
+  status TEXT NOT NULL DEFAULT 'terbuka',
+  is_sample BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID
+);
+
+CREATE TABLE IF NOT EXISTS project_submittals (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  nomor TEXT NOT NULL UNIQUE,
+  project_id UUID NOT NULL REFERENCES projects(id) ON DELETE RESTRICT,
+  rab_item_id UUID REFERENCES rab_items(id) ON DELETE SET NULL,
+  jenis TEXT NOT NULL DEFAULT 'material',
+  judul TEXT NOT NULL,
+  revisi_ke INTEGER NOT NULL DEFAULT 0,
+  tenggat_review TIMESTAMPTZ NOT NULL,
+  catatan_review TEXT,
+  status TEXT NOT NULL DEFAULT 'diajukan',
+  is_sample BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID
+);
+
+CREATE TABLE IF NOT EXISTS project_meeting_minutes (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  nomor TEXT NOT NULL UNIQUE,
+  project_id UUID NOT NULL REFERENCES projects(id) ON DELETE RESTRICT,
+  jenis_rapat TEXT NOT NULL DEFAULT 'mingguan',
+  judul TEXT NOT NULL,
+  tanggal_rapat TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  peserta TEXT NOT NULL DEFAULT '',
+  agenda TEXT NOT NULL DEFAULT '',
+  keputusan TEXT NOT NULL DEFAULT '',
+  is_sample BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID
+);
+
+CREATE TABLE IF NOT EXISTS project_meeting_actions (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  meeting_id UUID NOT NULL REFERENCES project_meeting_minutes(id) ON DELETE CASCADE,
+  uraian TEXT NOT NULL,
+  pic_email TEXT NOT NULL,
+  tenggat TIMESTAMPTZ NOT NULL,
+  status TEXT NOT NULL DEFAULT 'terbuka'
+);
+
+CREATE TABLE IF NOT EXISTS project_correspondences (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  nomor TEXT NOT NULL UNIQUE,
+  project_id UUID NOT NULL REFERENCES projects(id) ON DELETE RESTRICT,
+  arah TEXT NOT NULL DEFAULT 'masuk',
+  tanggal_surat TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  pihak TEXT NOT NULL,
+  perihal TEXT NOT NULL,
+  status_tindak_lanjut TEXT NOT NULL DEFAULT 'terbuka',
+  is_sample BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID
+);
+`,
+  },
 ]
 
 export const TENANT_SCHEMA_DDL = TENANT_MIGRATIONS.map((m) => m.sql).join('\n')

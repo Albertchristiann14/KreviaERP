@@ -20,6 +20,7 @@ import { SubconHubView } from '@/components/krevia/modules/SubconHubView'
 import { TerminOwnerHubView } from '@/components/krevia/modules/TerminOwnerHubView'
 import { VariationOrderHubView } from '@/components/krevia/modules/VariationOrderHubView'
 import { DailyReportHubView } from '@/components/krevia/modules/DailyReportHubView'
+import { ProjectDocsHubView } from '@/components/krevia/modules/ProjectDocsHubView'
 import { Card } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 
@@ -74,6 +75,9 @@ export default async function ModuleHubPage({
   }
   if (module.slug === 'laporan-harian-lapangan') {
     return <DailyReportHubView defaultTab="harian" />
+  }
+  if (module.slug === 'dokumen-proyek') {
+    return <ProjectDocsHubView defaultTab="gambar" />
   }
 
   const hub = MODULE_HUB_DATA[module.slug]

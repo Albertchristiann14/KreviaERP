@@ -2874,3 +2874,135 @@ export const weeklyReports = pgTable('weekly_reports', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   createdBy: uuid('created_by'),
 })
+
+/* -------------------------------------------------------------------------- */
+/*  Dokumen Proyek: Gambar, Transmittal, RFI, Submittal, Notulen (Tahap 3)    */
+/* -------------------------------------------------------------------------- */
+
+export const projectDrawings = pgTable('project_drawings', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  projectId: uuid('project_id')
+    .notNull()
+    .references(() => projects.id, { onDelete: 'restrict' }),
+  nomorGambar: text('nomor_gambar').notNull(),
+  judul: text('judul').notNull(),
+  disiplin: text('disiplin').notNull().default('struktur'),
+  skala: text('skala').notNull().default('1:100'),
+  revisi: text('revisi').notNull().default('0'),
+  /** for_review | ifc | superseded */
+  status: text('status').notNull().default('for_review'),
+  isCurrent: boolean('is_current').notNull().default(true),
+  fileHash: text('file_hash'),
+  attachmentId: uuid('attachment_id').references(() => attachments.id, { onDelete: 'set null' }),
+  acknowledgedByEmails: jsonb('acknowledged_by_emails').$type<string[]>().notNull().default([]),
+  isSample: boolean('is_sample').notNull().default(false),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdBy: uuid('created_by'),
+  deletedAt: timestamp('deleted_at', { withTimezone: true }),
+})
+
+export const projectTransmittals = pgTable('project_transmittals', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  nomor: text('nomor').notNull().unique(),
+  projectId: uuid('project_id')
+    .notNull()
+    .references(() => projects.id, { onDelete: 'restrict' }),
+  tujuanPihak: text('tujuan_pihak').notNull().default('owner'),
+  namaPenerima: text('nama_penerima').notNull(),
+  maksud: text('maksud').notNull().default('persetujuan'),
+  daftarDokumen: jsonb('daftar_dokumen').$type<string[]>().notNull().default([]),
+  tanggalKirim: timestamp('tanggal_kirim', { withTimezone: true }).notNull().defaultNow(),
+  batasRespons: timestamp('batas_respons', { withTimezone: true }),
+  tandaTerima: text('tanda_terima'),
+  status: text('status').notNull().default('dikirim'),
+  isSample: boolean('is_sample').notNull().default(false),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdBy: uuid('created_by'),
+})
+
+export const projectRfis = pgTable('project_rfis', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  nomor: text('nomor').notNull().unique(),
+  projectId: uuid('project_id')
+    .notNull()
+    .references(() => projects.id, { onDelete: 'restrict' }),
+  drawingId: uuid('drawing_id').references(() => projectDrawings.id, { onDelete: 'set null' }),
+  wbsItemId: uuid('wbs_item_id').references(() => wbsItems.id, { onDelete: 'set null' }),
+  judul: text('judul').notNull(),
+  pertanyaan: text('pertanyaan').notNull(),
+  tanggalDiajukan: timestamp('tanggal_diajukan', { withTimezone: true }).notNull().defaultNow(),
+  tenggatJawaban: timestamp('tenggat_jawaban', { withTimezone: true }).notNull(),
+  penjawab: text('penjawab'),
+  jawaban: text('jawaban'),
+  answeredAt: timestamp('answered_at', { withTimezone: true }),
+  hasCostTimeImpact: boolean('has_cost_time_impact').notNull().default(false),
+  voId: uuid('vo_id').references(() => variationOrders.id, { onDelete: 'set null' }),
+  /** terbuka | dijawab | ditutup */
+  status: text('status').notNull().default('terbuka'),
+  isSample: boolean('is_sample').notNull().default(false),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdBy: uuid('created_by'),
+})
+
+export const projectSubmittals = pgTable('project_submittals', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  nomor: text('nomor').notNull().unique(),
+  projectId: uuid('project_id')
+    .notNull()
+    .references(() => projects.id, { onDelete: 'restrict' }),
+  rabItemId: uuid('rab_item_id').references(() => rabItems.id, { onDelete: 'set null' }),
+  jenis: text('jenis').notNull().default('material'),
+  judul: text('judul').notNull(),
+  revisiKe: integer('revisi_ke').notNull().default(0),
+  tenggatReview: timestamp('tenggat_review', { withTimezone: true }).notNull(),
+  catatanReview: text('catatan_review'),
+  /** diajukan | direview | disetujui | disetujui_catatan | ditolak */
+  status: text('status').notNull().default('diajukan'),
+  isSample: boolean('is_sample').notNull().default(false),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdBy: uuid('created_by'),
+})
+
+export const projectMeetingMinutes = pgTable('project_meeting_minutes', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  nomor: text('nomor').notNull().unique(),
+  projectId: uuid('project_id')
+    .notNull()
+    .references(() => projects.id, { onDelete: 'restrict' }),
+  jenisRapat: text('jenis_rapat').notNull().default('mingguan'),
+  judul: text('judul').notNull(),
+  tanggalRapat: timestamp('tanggal_rapat', { withTimezone: true }).notNull().defaultNow(),
+  peserta: text('peserta').notNull().default(''),
+  agenda: text('agenda').notNull().default(''),
+  keputusan: text('keputusan').notNull().default(''),
+  isSample: boolean('is_sample').notNull().default(false),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdBy: uuid('created_by'),
+})
+
+export const projectMeetingActions = pgTable('project_meeting_actions', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  meetingId: uuid('meeting_id')
+    .notNull()
+    .references(() => projectMeetingMinutes.id, { onDelete: 'cascade' }),
+  uraian: text('uraian').notNull(),
+  picEmail: text('pic_email').notNull(),
+  tenggat: timestamp('tenggat', { withTimezone: true }).notNull(),
+  status: text('status').notNull().default('terbuka'),
+})
+
+export const projectCorrespondences = pgTable('project_correspondences', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  nomor: text('nomor').notNull().unique(),
+  projectId: uuid('project_id')
+    .notNull()
+    .references(() => projects.id, { onDelete: 'restrict' }),
+  arah: text('arah').notNull().default('masuk'),
+  tanggalSurat: timestamp('tanggal_surat', { withTimezone: true }).notNull().defaultNow(),
+  pihak: text('pihak').notNull(),
+  perihal: text('perihal').notNull(),
+  statusTindakLanjut: text('status_tindak_lanjut').notNull().default('terbuka'),
+  isSample: boolean('is_sample').notNull().default(false),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdBy: uuid('created_by'),
+})
