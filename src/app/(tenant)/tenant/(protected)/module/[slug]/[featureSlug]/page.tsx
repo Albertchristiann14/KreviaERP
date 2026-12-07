@@ -13,6 +13,7 @@ import { VendorManagementView } from '@/components/krevia/modules/VendorManageme
 import { InventoryHubView } from '@/components/krevia/modules/InventoryHubView'
 import { ProcurementHubView } from '@/components/krevia/modules/ProcurementHubView'
 import { FinanceHubView } from '@/components/krevia/modules/FinanceHubView'
+import { SubconHubView } from '@/components/krevia/modules/SubconHubView'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 
@@ -90,6 +91,17 @@ export default async function FeaturePlaceholderPage({
                 ? 'retur'
                 : 'saldo'
     return <InventoryHubView defaultTab={invTab} />
+  }
+  if (module.slug === 'subkontraktor-opname') {
+    const subconTab =
+      featureSlug === 'opname-progres'
+        ? 'opname'
+        : featureSlug === 'termin-subkon'
+          ? 'termin'
+          : featureSlug === 'retensi' || featureSlug === 'potongan-denda'
+            ? 'retensi'
+            : 'kontrak'
+    return <SubconHubView defaultTab={subconTab} />
   }
   if (module.slug === 'purchase-procurement') {
     return (

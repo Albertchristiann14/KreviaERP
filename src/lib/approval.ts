@@ -18,6 +18,7 @@ import {
   reimbursements,
   revenueRecognitions,
   stockOpnames,
+  subconContracts,
   tenantNotifications,
   tenantUserRoles,
   vendorInvoices,
@@ -354,6 +355,17 @@ export async function processApprovalAction(
           status: nextStatus === 'disetujui' ? 'disetujui' : 'ditolak',
         })
         .where(eq(revenueRecognitions.id, req.entityId))
+    } else if (docTypeUpper === 'SUBCON_CONTRACT') {
+      await tdb
+        .update(subconContracts)
+        .set({
+          status: nextStatus === 'disetujui' ? 'disetujui' : nextStatus === 'ditolak' ? 'ditolak' : 'draft',
+          lockedAt: nextStatus === 'disetujui' ? new Date() : null,
+          approvedAt: nextStatus === 'disetujui' ? new Date() : null,
+          approvedBy: nextStatus === 'disetujui' ? input.actorId : null,
+          updatedAt: new Date(),
+        })
+        .where(eq(subconContracts.id, req.entityId))
     }
   }
 

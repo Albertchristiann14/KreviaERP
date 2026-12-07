@@ -1934,3 +1934,105 @@ export const revenueRecognitions = pgTable('revenue_recognitions', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   createdBy: uuid('created_by'),
 })
+
+/* -------------------------------------------------------------------------- */
+/*  Subkontraktor, Kontrak & Jaminan (Fase 5 - Tahap 1)                       */
+/* -------------------------------------------------------------------------- */
+
+export const subconContracts = pgTable('subcon_contracts', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  nomor: text('nomor').notNull().unique(),
+  projectId: uuid('project_id')
+    .notNull()
+    .references(() => projects.id, { onDelete: 'restrict' }),
+  vendorId: uuid('vendor_id')
+    .notNull()
+    .references(() => masterVendors.id, { onDelete: 'restrict' }),
+  judul: text('judul').notNull(),
+  ruangLingkup: text('ruang_lingkup').notNull().default(''),
+  /** unit_price | lump_sum */
+  jenisKontrak: text('jenis_kontrak').notNull().default('unit_price'),
+  tanggalKontrak: timestamp('tanggal_kontrak', { withTimezone: true }).notNull().defaultNow(),
+  tanggalMulai: timestamp('tanggal_mulai', { withTimezone: true }).notNull(),
+  tanggalSelesai: timestamp('tanggal_selesai', { withTimezone: true }).notNull(),
+  nilaiKontrakAwal: numeric('nilai_kontrak_awal', { precision: 20, scale: 2 })
+    .notNull()
+    .default('0.00'),
+  totalAddendum: numeric('total_addendum', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  nilaiKontrakEfektif: numeric('nilai_kontrak_efektif', { precision: 20, scale: 2 })
+    .notNull()
+    .default('0.00'),
+  uangMukaPct: numeric('uang_muka_pct', { precision: 10, scale: 4 }).notNull().default('0.0000'),
+  retensiPct: numeric('retensi_pct', { precision: 10, scale: 4 }).notNull().default('5.0000'),
+  masaPemeliharaanHari: integer('masa_pemeliharaan_hari').notNull().default(180),
+  dendaPerHariPct: numeric('denda_per_hari_pct', { precision: 10, scale: 4 })
+    .notNull()
+    .default('0.1000'),
+  dendaMaxPct: numeric('denda_max_pct', { precision: 10, scale: 4 }).notNull().default('5.0000'),
+  ppnTaxId: uuid('ppn_tax_id').references(() => masterTaxes.id, { onDelete: 'set null' }),
+  ppnRatePct: numeric('ppn_rate_pct', { precision: 10, scale: 4 }).notNull().default('0.0000'),
+  pphTaxId: uuid('pph_tax_id').references(() => masterTaxes.id, { onDelete: 'set null' }),
+  pphRatePct: numeric('pph_rate_pct', { precision: 10, scale: 4 }).notNull().default('0.0000'),
+  terminPembayaranDesc: text('termin_pembayaran_desc').notNull().default(''),
+  /** draft | menunggu_approval | disetujui | berjalan | selesai | ditolak | dibatalkan */
+  status: text('status').notNull().default('draft'),
+  lockedAt: timestamp('locked_at', { withTimezone: true }),
+  approvedAt: timestamp('approved_at', { withTimezone: true }),
+  approvedBy: uuid('approved_by'),
+  catatan: text('catatan'),
+  isSample: boolean('is_sample').notNull().default(false),
+  version: integer('version').notNull().default(1),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdBy: uuid('created_by'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedBy: uuid('updated_by'),
+  deletedAt: timestamp('deleted_at', { withTimezone: true }),
+})
+
+export const subconContractItems = pgTable('subcon_contract_items', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  contractId: uuid('contract_id')
+    .notNull()
+    .references(() => subconContracts.id, { onDelete: 'cascade' }),
+  rabItemId: uuid('rab_item_id').references(() => rabItems.id, { onDelete: 'set null' }),
+  wbsItemId: uuid('wbs_item_id').references(() => wbsItems.id, { onDelete: 'set null' }),
+  kode: text('kode').notNull().default(''),
+  uraian: text('uraian').notNull(),
+  satuan: text('satuan').notNull().default('ls'),
+  volumeAwal: numeric('volume_awal', { precision: 20, scale: 4 }).notNull().default('0.0000'),
+  volumeAddendum: numeric('volume_addendum', { precision: 20, scale: 4 })
+    .notNull()
+    .default('0.0000'),
+  volumeEfektif: numeric('volume_efektif', { precision: 20, scale: 4 }).notNull().default('0.0000'),
+  hargaSatuan: numeric('harga_satuan', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  subtotalAwal: numeric('subtotal_awal', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  subtotalEfektif: numeric('subtotal_efektif', { precision: 20, scale: 2 })
+    .notNull()
+    .default('0.00'),
+  sortOrder: integer('sort_order').notNull().default(0),
+})
+
+export const contractGuarantees = pgTable('contract_guarantees', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  /** subcon | owner */
+  contractType: text('contract_type').notNull().default('subcon'),
+  contractId: uuid('contract_id').notNull(),
+  projectId: uuid('project_id')
+    .notNull()
+    .references(() => projects.id, { onDelete: 'restrict' }),
+  /** uang_muka | pelaksanaan | pemeliharaan */
+  jenis: text('jenis').notNull(),
+  nomor: text('nomor').notNull(),
+  penerbit: text('penerbit').notNull(),
+  nilai: numeric('nilai', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  tanggalTerbit: timestamp('tanggal_terbit', { withTimezone: true }).notNull(),
+  berlakuSampai: timestamp('berlaku_sampai', { withTimezone: true }).notNull(),
+  /** aktif | kedaluwarsa | dikembalikan | dicairkan */
+  status: text('status').notNull().default('aktif'),
+  catatan: text('catatan'),
+  isSample: boolean('is_sample').notNull().default(false),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdBy: uuid('created_by'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedBy: uuid('updated_by'),
+})

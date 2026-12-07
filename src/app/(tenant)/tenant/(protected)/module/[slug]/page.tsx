@@ -16,6 +16,7 @@ import { VendorManagementView } from '@/components/krevia/modules/VendorManageme
 import { InventoryHubView } from '@/components/krevia/modules/InventoryHubView'
 import { ProcurementHubView } from '@/components/krevia/modules/ProcurementHubView'
 import { FinanceHubView } from '@/components/krevia/modules/FinanceHubView'
+import { SubconHubView } from '@/components/krevia/modules/SubconHubView'
 import { Card } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 
@@ -58,6 +59,9 @@ export default async function ModuleHubPage({
   }
   if (module.slug === 'finance') {
     return <FinanceHubView defaultTab="setup" />
+  }
+  if (module.slug === 'subkontraktor-opname') {
+    return <SubconHubView defaultTab="kontrak" />
   }
 
   const hub = MODULE_HUB_DATA[module.slug]

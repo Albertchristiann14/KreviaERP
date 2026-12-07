@@ -1580,6 +1580,94 @@ CREATE TABLE IF NOT EXISTS revenue_recognitions (
 );
 `,
   },
+  {
+    version: '020_subcon_contracts_guarantees',
+    sql: `
+CREATE TABLE IF NOT EXISTS subcon_contracts (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  nomor TEXT NOT NULL UNIQUE,
+  project_id UUID NOT NULL REFERENCES projects(id) ON DELETE RESTRICT,
+  vendor_id UUID NOT NULL REFERENCES master_vendors(id) ON DELETE RESTRICT,
+  judul TEXT NOT NULL,
+  ruang_lingkup TEXT NOT NULL DEFAULT '',
+  jenis_kontrak TEXT NOT NULL DEFAULT 'unit_price',
+  tanggal_kontrak TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  tanggal_mulai TIMESTAMPTZ NOT NULL,
+  tanggal_selesai TIMESTAMPTZ NOT NULL,
+  nilai_kontrak_awal NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  total_addendum NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  nilai_kontrak_efektif NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  uang_muka_pct NUMERIC(10, 4) NOT NULL DEFAULT 0.0000,
+  retensi_pct NUMERIC(10, 4) NOT NULL DEFAULT 5.0000,
+  masa_pemeliharaan_hari INTEGER NOT NULL DEFAULT 180,
+  denda_per_hari_pct NUMERIC(10, 4) NOT NULL DEFAULT 0.1000,
+  denda_max_pct NUMERIC(10, 4) NOT NULL DEFAULT 5.0000,
+  ppn_tax_id UUID REFERENCES master_taxes(id) ON DELETE SET NULL,
+  ppn_rate_pct NUMERIC(10, 4) NOT NULL DEFAULT 0.0000,
+  pph_tax_id UUID REFERENCES master_taxes(id) ON DELETE SET NULL,
+  pph_rate_pct NUMERIC(10, 4) NOT NULL DEFAULT 0.0000,
+  termin_pembayaran_desc TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'draft',
+  locked_at TIMESTAMPTZ,
+  approved_at TIMESTAMPTZ,
+  approved_by UUID,
+  catatan TEXT,
+  is_sample BOOLEAN NOT NULL DEFAULT FALSE,
+  version INTEGER NOT NULL DEFAULT 1,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_by UUID,
+  deleted_at TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS idx_subcon_contracts_project ON subcon_contracts (project_id);
+CREATE INDEX IF NOT EXISTS idx_subcon_contracts_vendor ON subcon_contracts (vendor_id);
+
+CREATE TABLE IF NOT EXISTS subcon_contract_items (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  contract_id UUID NOT NULL REFERENCES subcon_contracts(id) ON DELETE CASCADE,
+  rab_item_id UUID REFERENCES rab_items(id) ON DELETE SET NULL,
+  wbs_item_id UUID REFERENCES wbs_items(id) ON DELETE SET NULL,
+  kode TEXT NOT NULL DEFAULT '',
+  uraian TEXT NOT NULL,
+  satuan TEXT NOT NULL DEFAULT 'ls',
+  volume_awal NUMERIC(20, 4) NOT NULL DEFAULT 0.0000,
+  volume_addendum NUMERIC(20, 4) NOT NULL DEFAULT 0.0000,
+  volume_efektif NUMERIC(20, 4) NOT NULL DEFAULT 0.0000,
+  harga_satuan NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  subtotal_awal NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  subtotal_efektif NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  sort_order INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS idx_subcon_contract_items_contract ON subcon_contract_items (contract_id);
+CREATE INDEX IF NOT EXISTS idx_subcon_contract_items_rab ON subcon_contract_items (rab_item_id);
+
+CREATE TABLE IF NOT EXISTS contract_guarantees (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  contract_type TEXT NOT NULL DEFAULT 'subcon',
+  contract_id UUID NOT NULL,
+  project_id UUID NOT NULL REFERENCES projects(id) ON DELETE RESTRICT,
+  jenis TEXT NOT NULL,
+  nomor TEXT NOT NULL,
+  penerbit TEXT NOT NULL,
+  nilai NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  tanggal_terbit TIMESTAMPTZ NOT NULL,
+  berlaku_sampai TIMESTAMPTZ NOT NULL,
+  status TEXT NOT NULL DEFAULT 'aktif',
+  catatan TEXT,
+  is_sample BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_by UUID
+);
+
+CREATE INDEX IF NOT EXISTS idx_contract_guarantees_ref ON contract_guarantees (contract_type, contract_id);
+CREATE INDEX IF NOT EXISTS idx_contract_guarantees_expiry ON contract_guarantees (berlaku_sampai);
+`,
+  },
 ]
 
 export const TENANT_SCHEMA_DDL = TENANT_MIGRATIONS.map((m) => m.sql).join('\n')
