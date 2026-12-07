@@ -1828,6 +1828,127 @@ ALTER TABLE material_issues
   ADD COLUMN IF NOT EXISTS charged_certificate_id UUID REFERENCES subcon_payment_certificates(id) ON DELETE SET NULL;
 `,
   },
+  {
+    version: '023_owner_contracts_dp_bap',
+    sql: `
+CREATE TABLE IF NOT EXISTS owner_contracts (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  nomor TEXT NOT NULL UNIQUE,
+  project_id UUID NOT NULL REFERENCES projects(id) ON DELETE RESTRICT,
+  customer_id UUID NOT NULL REFERENCES master_customers(id) ON DELETE RESTRICT,
+  judul TEXT NOT NULL,
+  billing_pattern TEXT NOT NULL DEFAULT 'progress',
+  revenue_mode_rule TEXT NOT NULL DEFAULT 'close_unbilled_ar',
+  tanggal_kontrak TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  tanggal_mulai TIMESTAMPTZ NOT NULL,
+  tanggal_selesai TIMESTAMPTZ NOT NULL,
+  nilai_kontrak_awal NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  total_addendum NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  nilai_kontrak_efektif NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  uang_muka_pct NUMERIC(10, 4) NOT NULL DEFAULT 0.0000,
+  retensi_pct NUMERIC(10, 4) NOT NULL DEFAULT 5.0000,
+  masa_pemeliharaan_hari INTEGER NOT NULL DEFAULT 180,
+  denda_per_hari_pct NUMERIC(10, 4) NOT NULL DEFAULT 0.1000,
+  denda_max_pct NUMERIC(10, 4) NOT NULL DEFAULT 5.0000,
+  ppn_tax_id UUID REFERENCES master_taxes(id) ON DELETE SET NULL,
+  ppn_rate_pct NUMERIC(10, 4) NOT NULL DEFAULT 0.0000,
+  pph_tax_id UUID REFERENCES master_taxes(id) ON DELETE SET NULL,
+  pph_rate_pct NUMERIC(10, 4) NOT NULL DEFAULT 0.0000,
+  status TEXT NOT NULL DEFAULT 'draft',
+  locked_at TIMESTAMPTZ,
+  approved_by UUID,
+  approved_at TIMESTAMPTZ,
+  catatan TEXT,
+  is_sample BOOLEAN NOT NULL DEFAULT FALSE,
+  version INTEGER NOT NULL DEFAULT 1,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_by UUID,
+  deleted_at TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS idx_owner_contracts_project ON owner_contracts (project_id);
+
+CREATE TABLE IF NOT EXISTS owner_contract_milestones (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  contract_id UUID NOT NULL REFERENCES owner_contracts(id) ON DELETE CASCADE,
+  termin_ke INTEGER NOT NULL DEFAULT 1,
+  nama TEXT NOT NULL,
+  persen_tagihan NUMERIC(10, 4) NOT NULL DEFAULT 0.0000,
+  nilai_tagihan NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  target_tanggal TIMESTAMPTZ NOT NULL,
+  status TEXT NOT NULL DEFAULT 'rencana'
+);
+
+CREATE TABLE IF NOT EXISTS owner_down_payments (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  nomor TEXT NOT NULL UNIQUE,
+  contract_id UUID NOT NULL REFERENCES owner_contracts(id) ON DELETE RESTRICT,
+  project_id UUID NOT NULL REFERENCES projects(id) ON DELETE RESTRICT,
+  customer_id UUID NOT NULL REFERENCES master_customers(id) ON DELETE RESTRICT,
+  tanggal_terima TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  nilai_uang_muka NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  nilai_terpakai NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  cash_bank_account_id UUID REFERENCES cash_bank_accounts(id) ON DELETE SET NULL,
+  journal_id UUID REFERENCES journal_entries(id) ON DELETE SET NULL,
+  status TEXT NOT NULL DEFAULT 'draft',
+  locked_at TIMESTAMPTZ,
+  approved_by UUID,
+  approved_at TIMESTAMPTZ,
+  catatan TEXT,
+  is_sample BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_by UUID
+);
+
+CREATE TABLE IF NOT EXISTS owner_baps (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  nomor TEXT NOT NULL UNIQUE,
+  contract_id UUID NOT NULL REFERENCES owner_contracts(id) ON DELETE RESTRICT,
+  project_id UUID NOT NULL REFERENCES projects(id) ON DELETE RESTRICT,
+  customer_id UUID NOT NULL REFERENCES master_customers(id) ON DELETE RESTRICT,
+  periode_label TEXT NOT NULL,
+  tanggal_bap TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  persen_progres_project NUMERIC(10, 4) NOT NULL DEFAULT 0.0000,
+  persen_kumulatif NUMERIC(10, 4) NOT NULL DEFAULT 0.0000,
+  nilai_prestasi_kumulatif NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  nilai_prestasi_sebelumnya NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  nilai_prestasi_periode_ini NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  is_adjusted BOOLEAN NOT NULL DEFAULT FALSE,
+  alasan_penyesuaian TEXT,
+  owner_signer_name TEXT,
+  signed_by_owner_at TIMESTAMPTZ,
+  status TEXT NOT NULL DEFAULT 'draft',
+  locked_at TIMESTAMPTZ,
+  approved_by UUID,
+  approved_at TIMESTAMPTZ,
+  catatan TEXT,
+  is_sample BOOLEAN NOT NULL DEFAULT FALSE,
+  version INTEGER NOT NULL DEFAULT 1,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_by UUID,
+  deleted_at TIMESTAMPTZ
+);
+
+CREATE TABLE IF NOT EXISTS owner_bap_items (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  bap_id UUID NOT NULL REFERENCES owner_baps(id) ON DELETE CASCADE,
+  rab_item_id UUID REFERENCES rab_items(id) ON DELETE SET NULL,
+  kode TEXT NOT NULL DEFAULT '',
+  uraian TEXT NOT NULL,
+  satuan TEXT NOT NULL DEFAULT 'ls',
+  nilai_item NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  persen_kumulatif NUMERIC(10, 4) NOT NULL DEFAULT 0.0000,
+  nilai_kumulatif NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  nilai_periode_ini NUMERIC(20, 2) NOT NULL DEFAULT 0.00
+);
+`,
+  },
 ]
 
 export const TENANT_SCHEMA_DDL = TENANT_MIGRATIONS.map((m) => m.sql).join('\n')

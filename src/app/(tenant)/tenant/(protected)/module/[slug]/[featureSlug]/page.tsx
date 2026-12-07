@@ -14,6 +14,7 @@ import { InventoryHubView } from '@/components/krevia/modules/InventoryHubView'
 import { ProcurementHubView } from '@/components/krevia/modules/ProcurementHubView'
 import { FinanceHubView } from '@/components/krevia/modules/FinanceHubView'
 import { SubconHubView } from '@/components/krevia/modules/SubconHubView'
+import { TerminOwnerHubView } from '@/components/krevia/modules/TerminOwnerHubView'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 
@@ -102,6 +103,19 @@ export default async function FeaturePlaceholderPage({
             ? 'retensi'
             : 'kontrak'
     return <SubconHubView defaultTab={subconTab} />
+  }
+  if (module.slug === 'termin-penagihan-owner') {
+    const ownerTab =
+      featureSlug === 'berita-acara-progres'
+        ? 'bap'
+        : featureSlug === 'uang-muka'
+          ? 'uang-muka'
+          : featureSlug === 'retensi-owner'
+            ? 'retensi'
+            : featureSlug === 'progress-billing' || featureSlug === 'faktur-pelacakan-pembayaran'
+              ? 'billing'
+              : 'kontrak'
+    return <TerminOwnerHubView defaultTab={ownerTab} />
   }
   if (module.slug === 'purchase-procurement') {
     return (

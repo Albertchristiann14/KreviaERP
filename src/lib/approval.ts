@@ -13,6 +13,9 @@ import {
   journalEntries,
   materialRequests,
   nonPoPurchases,
+  ownerBaps,
+  ownerContracts,
+  ownerDownPayments,
   purchaseOrders,
   purchaseRequests,
   reimbursements,
@@ -413,6 +416,39 @@ export async function processApprovalAction(
           updatedAt: new Date(),
         })
         .where(eq(subconPenalties.id, req.entityId))
+    } else if (docTypeUpper === 'OWNER_CONTRACT') {
+      await tdb
+        .update(ownerContracts)
+        .set({
+          status: nextStatus === 'disetujui' ? 'disetujui' : nextStatus === 'ditolak' ? 'ditolak' : 'draft',
+          lockedAt: nextStatus === 'disetujui' ? new Date() : null,
+          approvedAt: nextStatus === 'disetujui' ? new Date() : null,
+          approvedBy: nextStatus === 'disetujui' ? input.actorId : null,
+          updatedAt: new Date(),
+        })
+        .where(eq(ownerContracts.id, req.entityId))
+    } else if (docTypeUpper === 'OWNER_DOWN_PAYMENT') {
+      await tdb
+        .update(ownerDownPayments)
+        .set({
+          status: nextStatus === 'disetujui' ? 'disetujui' : nextStatus === 'ditolak' ? 'ditolak' : 'draft',
+          lockedAt: nextStatus === 'disetujui' ? new Date() : null,
+          approvedAt: nextStatus === 'disetujui' ? new Date() : null,
+          approvedBy: nextStatus === 'disetujui' ? input.actorId : null,
+          updatedAt: new Date(),
+        })
+        .where(eq(ownerDownPayments.id, req.entityId))
+    } else if (docTypeUpper === 'OWNER_BAP') {
+      await tdb
+        .update(ownerBaps)
+        .set({
+          status: nextStatus === 'disetujui' ? 'disetujui' : nextStatus === 'ditolak' ? 'ditolak' : 'draft',
+          lockedAt: nextStatus === 'disetujui' ? new Date() : null,
+          approvedAt: nextStatus === 'disetujui' ? new Date() : null,
+          approvedBy: nextStatus === 'disetujui' ? input.actorId : null,
+          updatedAt: new Date(),
+        })
+        .where(eq(ownerBaps.id, req.entityId))
     }
   }
 

@@ -4,6 +4,7 @@ import type { TenantDb } from '@/db/tenant-context'
 import {
   accountMappings,
   accountingOutbox,
+  cashBankAccounts,
   goodsReceiptItems,
   goodsReceipts,
   journalEntries,
@@ -11,6 +12,7 @@ import {
   materialIssueItems,
   materialIssues,
   nonPoPurchases,
+  ownerDownPayments,
   purchaseOrders,
   stockOpnameItems,
   stockOpnames,
@@ -481,6 +483,49 @@ async function resolveOutboxEventJournalSpec(
     }
   }
 
+  if (event.eventType === 'owner_dp_received') {
+    const [dp] = await tdb
+      .select()
+      .from(ownerDownPayments)
+      .where(eq(ownerDownPayments.id, event.sourceDocId))
+      .limit(1)
+    if (!dp) {
+      throw new BusinessRuleError(`Uang Muka Owner ${event.sourceDocNumber} tidak ditemukan.`)
+    }
+    let debitAcc = requireMappedAccount(mappings, 'kas_default')
+    if (dp.cashBankAccountId) {
+      const [cb] = await tdb
+        .select()
+        .from(cashBankAccounts)
+        .where(eq(cashBankAccounts.id, dp.cashBankAccountId))
+        .limit(1)
+      if (cb?.coaAccountId) debitAcc = cb.coaAccountId
+    }
+    const creditAcc = requireMappedAccount(mappings, 'uang_muka_customer')
+    const amt = normalizeMoney(dp.nilaiUangMuka)
+
+    return {
+      tanggal: dp.tanggalTerima,
+      deskripsi: `Penerimaan Uang Muka Owner ${dp.nomor}`,
+      lines: [
+        {
+          accountId: debitAcc,
+          projectId: dp.projectId,
+          debit: amt,
+          kredit: '0.00',
+          deskripsi: `Penerimaan Kas/Bank UM ${dp.nomor}`,
+        },
+        {
+          accountId: creditAcc,
+          projectId: dp.projectId,
+          debit: '0.00',
+          kredit: amt,
+          deskripsi: `Uang Muka Diterima Owner ${dp.nomor}`,
+        },
+      ],
+    }
+  }
+
   throw new BusinessRuleError(`Event outbox "${event.eventType}" tidak didukung.`)
 }
 
@@ -591,6 +636,11 @@ export async function processSingleOutboxEvent(
           .set({ journalId: journal.id })
           .where(eq(vendorInvoices.id, payload.vendorInvoiceId))
       }
+    } else if (event.eventType === 'owner_dp_received') {
+      await tdb
+        .update(ownerDownPayments)
+        .set({ journalId: journal.id })
+        .where(eq(ownerDownPayments.id, event.sourceDocId))
     }
 
     await client.query('RELEASE SAVEPOINT sp_outbox_event')
