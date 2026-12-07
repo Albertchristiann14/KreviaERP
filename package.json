@@ -18,9 +18,11 @@
     "db:seed": "tsx src/db/seed/index.ts",
     "db:seed:sample": "tsx src/db/seed/sample-construction.ts",
     "db:seed:sample:fase3": "tsx src/db/seed/sample-fase3.ts",
+    "db:seed:sample:fase4": "tsx src/db/seed/sample-fase4.ts",
     "test:isolation": "tsx src/tests/isolation.test.ts",
     "test:fase2": "tsx src/tests/integration-fase2.test.ts",
-    "test:fase3": "tsx src/tests/integration-fase3.test.ts"
+    "test:fase3": "tsx src/tests/integration-fase3.test.ts",
+    "test:fase4": "tsx src/tests/integration-fase4.test.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.9.1",

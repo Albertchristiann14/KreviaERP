@@ -59,6 +59,14 @@ Sistem ERP multi-tenant **Krevia** (*by Krevia Digital*) berbasis **Next.js 15 (
 - **Segregation of Duties & Concurrency Lock**: Pembuat dokumen tidak dapat menyetujui dokumennya sendiri pada `processApprovalAction`, dan posting GRN menggunakan `SELECT ... FOR UPDATE` untuk mencegah stok ganda.
 - **Jembatan Finance (`project_cost_entries` & `accounting_outbox`)**: Setiap posting biaya mencatat ledger biaya proyek (*append-only*) serta menulis event outbox untuk dikonsumsi modul Finance Fase 4.
 
+## 3C. Alur Kerja & Keputusan Desain Fase 4 (Finance & Akuntansi)
+
+- **Alur Utama**: `GRN / Pemakaian / Opname` → `accounting_outbox` (consumer idempotent) → `Jurnal Otomatis` → `Invoice Vendor (Three-Way Matching)` → `Approval & Pembayaran (Batch CSV)` → `Kas & Bank / Rekonsiliasi` → `Laporan Keuangan & Rekonsiliasi Antar Modul` → `Tutup Periode & Tahun`.
+- **Buku Besar Immutable (`journal_entries` & `journal_lines`)**: Jurnal yang sudah diposting bersifat *append-only* dan dijaga hingga level trigger database PostgreSQL (`UPDATE` dan `DELETE` ditolak). Koreksi hanya dilakukan melalui jurnal pembalik (*reversal*) dengan alasan wajib dan referensi ke jurnal asal.
+- **Consumer Outbox Idempotent**: Memproses event `accounting_outbox` dalam transaksi DB dengan penguncian baris (`FOR UPDATE SKIP LOCKED`), memastikan satu event tidak pernah dijurnal dua kali, dan mengarahkan kegagalan pemetaan ke antrean *Gagal Jurnal* untuk diperbaiki dan diproses ulang.
+- **Pemetaan Akun & Periode Akuntansi**: Seluruh akun otomatis (persediaan, GRNI, hutang, PPN, beban proyek, selisih) dikonfigurasi via Account Mapping & tabel konfigurasi pajak, serta posting ditolak di server jika periode bulanan berstatus tertutup.
+- **Biaya Proyek, PSAK 72, & Alokasi Overhead**: Laporan biaya proyek bersumber langsung dari buku besar dan direkonsiliasi dengan `project_cost_entries`, dilengkapi pengakuan pendapatan periodik (`physical_progress` dan `cost_to_cost`, bertanda *perlu validasi akuntan/PSAK 72*) serta alokasi overhead proyek.
+
 ---
 
 ## 4. Langkah Menjalankan (Lokal)
@@ -78,6 +86,7 @@ Sistem ERP multi-tenant **Krevia** (*by Krevia Digital*) berbasis **Next.js 15 (
    ```powershell
    npm run db:seed:sample
    npm run db:seed:sample:fase3
+   npm run db:seed:sample:fase4
    ```
 4. **Jalankan Server Development**:
    ```powershell
@@ -90,6 +99,7 @@ Sistem ERP multi-tenant **Krevia** (*by Krevia Digital*) berbasis **Next.js 15 (
    npm run test:isolation  # Integration test isolasi schema & akses modul (butuh DB aktif)
    npm run test:fase2      # Integration test Fase 2: isolasi, izin, lock, RAB terkunci (butuh DB aktif)
    npm run test:fase3      # Integration test Fase 3: GRN concurrency, stok, izin gudang, rekonsiliasi (butuh DB aktif)
+   npm run test:fase4      # Integration test Fase 4: trigger immutability, periode tertutup, isolasi jurnal, outbox (butuh DB aktif)
    ```
 
 ---
