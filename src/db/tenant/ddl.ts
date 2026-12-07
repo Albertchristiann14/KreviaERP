@@ -2417,6 +2417,129 @@ CREATE TABLE IF NOT EXISTS project_correspondences (
 );
 `,
   },
+  {
+    version: '029_qc_lapangan',
+    sql: `
+CREATE TABLE IF NOT EXISTS qc_checklist_templates (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  kode TEXT NOT NULL UNIQUE,
+  nama TEXT NOT NULL,
+  jenis_pekerjaan TEXT NOT NULL DEFAULT 'umum',
+  versi INTEGER NOT NULL DEFAULT 1,
+  is_sample BOOLEAN NOT NULL DEFAULT FALSE,
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID
+);
+
+CREATE TABLE IF NOT EXISTS qc_checklist_template_items (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  template_id UUID NOT NULL REFERENCES qc_checklist_templates(id) ON DELETE CASCADE,
+  uraian TEXT NOT NULL,
+  kriteria TEXT NOT NULL DEFAULT '',
+  tipe_jawaban TEXT NOT NULL DEFAULT 'ya_tidak',
+  nilai_min NUMERIC(12, 4),
+  nilai_max NUMERIC(12, 4),
+  is_kritis BOOLEAN NOT NULL DEFAULT FALSE,
+  urutan INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS qc_inspections (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  nomor TEXT NOT NULL UNIQUE,
+  project_id UUID NOT NULL REFERENCES projects(id) ON DELETE RESTRICT,
+  wbs_item_id UUID REFERENCES wbs_items(id) ON DELETE SET NULL,
+  template_id UUID REFERENCES qc_checklist_templates(id) ON DELETE SET NULL,
+  lokasi TEXT NOT NULL DEFAULT '',
+  tanggal_inspeksi TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  hasil_akhir TEXT NOT NULL DEFAULT 'diterima',
+  status TEXT NOT NULL DEFAULT 'draft',
+  approved_by UUID,
+  approved_at TIMESTAMPTZ,
+  locked_at TIMESTAMPTZ,
+  client_id UUID UNIQUE,
+  is_sample BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID
+);
+
+CREATE TABLE IF NOT EXISTS qc_inspection_items (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  inspection_id UUID NOT NULL REFERENCES qc_inspections(id) ON DELETE CASCADE,
+  template_item_id UUID REFERENCES qc_checklist_template_items(id) ON DELETE SET NULL,
+  uraian TEXT NOT NULL,
+  is_kritis BOOLEAN NOT NULL DEFAULT FALSE,
+  hasil TEXT NOT NULL DEFAULT 'lulus',
+  ukuran_aktual NUMERIC(12, 4),
+  catatan TEXT
+);
+
+CREATE TABLE IF NOT EXISTS qc_hold_points (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  project_id UUID NOT NULL REFERENCES projects(id) ON DELETE RESTRICT,
+  wbs_item_id UUID NOT NULL REFERENCES wbs_items(id) ON DELETE CASCADE,
+  judul TEXT NOT NULL,
+  max_progres_tanpa_qc_pct NUMERIC(10, 4) NOT NULL DEFAULT 0.0000,
+  policy TEXT NOT NULL DEFAULT 'block',
+  is_passed BOOLEAN NOT NULL DEFAULT FALSE,
+  passed_inspection_id UUID REFERENCES qc_inspections(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS qc_punch_lists (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  nomor TEXT NOT NULL UNIQUE,
+  project_id UUID NOT NULL REFERENCES projects(id) ON DELETE RESTRICT,
+  wbs_item_id UUID REFERENCES wbs_items(id) ON DELETE SET NULL,
+  lokasi TEXT NOT NULL DEFAULT '',
+  uraian TEXT NOT NULL,
+  pic_vendor_id UUID REFERENCES master_vendors(id) ON DELETE SET NULL,
+  pic_email TEXT,
+  tenggat TIMESTAMPTZ NOT NULL,
+  status TEXT NOT NULL DEFAULT 'terbuka',
+  closed_at TIMESTAMPTZ,
+  is_sample BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID
+);
+
+CREATE TABLE IF NOT EXISTS qc_ncrs (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  nomor TEXT NOT NULL UNIQUE,
+  project_id UUID NOT NULL REFERENCES projects(id) ON DELETE RESTRICT,
+  vendor_id UUID REFERENCES master_vendors(id) ON DELETE SET NULL,
+  sumber TEXT NOT NULL DEFAULT 'inspeksi',
+  uraian TEXT NOT NULL,
+  tingkat_keparahan TEXT NOT NULL DEFAULT 'sedang',
+  akar_masalah TEXT,
+  capa_tindakan TEXT,
+  tenggat TIMESTAMPTZ NOT NULL,
+  estimasi_biaya NUMERIC(20, 2) NOT NULL DEFAULT 0.00,
+  status TEXT NOT NULL DEFAULT 'terbuka',
+  is_sample BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID
+);
+
+CREATE TABLE IF NOT EXISTS qc_material_tests (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  nomor_sampel TEXT NOT NULL UNIQUE,
+  project_id UUID NOT NULL REFERENCES projects(id) ON DELETE RESTRICT,
+  wbs_item_id UUID REFERENCES wbs_items(id) ON DELETE SET NULL,
+  grn_id UUID REFERENCES goods_receipts(id) ON DELETE SET NULL,
+  jenis_uji TEXT NOT NULL DEFAULT 'beton_kuat_tekan_28',
+  tanggal_uji TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  hasil_nilai NUMERIC(12, 4) NOT NULL DEFAULT 0.0000,
+  syarat_minimum NUMERIC(12, 4) NOT NULL DEFAULT 0.0000,
+  satuan TEXT NOT NULL DEFAULT 'MPa',
+  status_lulus TEXT NOT NULL DEFAULT 'lulus',
+  catatan TEXT,
+  is_sample BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID
+);
+`,
+  },
 ]
 
 export const TENANT_SCHEMA_DDL = TENANT_MIGRATIONS.map((m) => m.sql).join('\n')

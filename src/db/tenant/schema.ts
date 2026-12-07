@@ -3006,3 +3006,157 @@ export const projectCorrespondences = pgTable('project_correspondences', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   createdBy: uuid('created_by'),
 })
+
+/* -------------------------------------------------------------------------- */
+/*  QC Lapangan: Checklist, Inspeksi, Hold Point, Punch List, NCR (Tahap 4)   */
+/* -------------------------------------------------------------------------- */
+
+export const qcChecklistTemplates = pgTable('qc_checklist_templates', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  kode: text('kode').notNull().unique(),
+  nama: text('nama').notNull(),
+  jenisPekerjaan: text('jenis_pekerjaan').notNull().default('umum'),
+  versi: integer('versi').notNull().default(1),
+  isSample: boolean('is_sample').notNull().default(false),
+  isActive: boolean('is_active').notNull().default(true),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdBy: uuid('created_by'),
+})
+
+export const qcChecklistTemplateItems = pgTable('qc_checklist_template_items', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  templateId: uuid('template_id')
+    .notNull()
+    .references(() => qcChecklistTemplates.id, { onDelete: 'cascade' }),
+  uraian: text('uraian').notNull(),
+  kriteria: text('kriteria').notNull().default(''),
+  tipeJawaban: text('tipe_jawaban').notNull().default('ya_tidak'),
+  nilaiMin: numeric('nilai_min', { precision: 12, scale: 4 }),
+  nilaiMax: numeric('nilai_max', { precision: 12, scale: 4 }),
+  isKritis: boolean('is_kritis').notNull().default(false),
+  urutan: integer('urutan').notNull().default(0),
+})
+
+export const qcInspections = pgTable('qc_inspections', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  nomor: text('nomor').notNull().unique(),
+  projectId: uuid('project_id')
+    .notNull()
+    .references(() => projects.id, { onDelete: 'restrict' }),
+  wbsItemId: uuid('wbs_item_id').references(() => wbsItems.id, { onDelete: 'set null' }),
+  templateId: uuid('template_id').references(() => qcChecklistTemplates.id, {
+    onDelete: 'set null',
+  }),
+  lokasi: text('lokasi').notNull().default(''),
+  tanggalInspeksi: timestamp('tanggal_inspeksi', { withTimezone: true }).notNull().defaultNow(),
+  /** diterima | diterima_bersyarat | ditolak */
+  hasilAkhir: text('hasil_akhir').notNull().default('diterima'),
+  /** draft | menunggu_approval | disetujui | ditolak */
+  status: text('status').notNull().default('draft'),
+  approvedBy: uuid('approved_by'),
+  approvedAt: timestamp('approved_at', { withTimezone: true }),
+  lockedAt: timestamp('locked_at', { withTimezone: true }),
+  clientId: uuid('client_id').unique(),
+  isSample: boolean('is_sample').notNull().default(false),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdBy: uuid('created_by'),
+})
+
+export const qcInspectionItems = pgTable('qc_inspection_items', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  inspectionId: uuid('inspection_id')
+    .notNull()
+    .references(() => qcInspections.id, { onDelete: 'cascade' }),
+  templateItemId: uuid('template_item_id').references(() => qcChecklistTemplateItems.id, {
+    onDelete: 'set null',
+  }),
+  uraian: text('uraian').notNull(),
+  isKritis: boolean('is_kritis').notNull().default(false),
+  /** lulus | tidak_lulus | na */
+  hasil: text('hasil').notNull().default('lulus'),
+  ukuranAktual: numeric('ukuran_aktual', { precision: 12, scale: 4 }),
+  catatan: text('catatan'),
+})
+
+export const qcHoldPoints = pgTable('qc_hold_points', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  projectId: uuid('project_id')
+    .notNull()
+    .references(() => projects.id, { onDelete: 'restrict' }),
+  wbsItemId: uuid('wbs_item_id')
+    .notNull()
+    .references(() => wbsItems.id, { onDelete: 'cascade' }),
+  judul: text('judul').notNull(),
+  maxProgresTanpaQcPct: numeric('max_progres_tanpa_qc_pct', { precision: 10, scale: 4 })
+    .notNull()
+    .default('0.0000'),
+  /** block | warn */
+  policy: text('policy').notNull().default('block'),
+  isPassed: boolean('is_passed').notNull().default(false),
+  passedInspectionId: uuid('passed_inspection_id').references(() => qcInspections.id, {
+    onDelete: 'set null',
+  }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
+export const qcPunchLists = pgTable('qc_punch_lists', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  nomor: text('nomor').notNull().unique(),
+  projectId: uuid('project_id')
+    .notNull()
+    .references(() => projects.id, { onDelete: 'restrict' }),
+  wbsItemId: uuid('wbs_item_id').references(() => wbsItems.id, { onDelete: 'set null' }),
+  lokasi: text('lokasi').notNull().default(''),
+  uraian: text('uraian').notNull(),
+  picVendorId: uuid('pic_vendor_id').references(() => masterVendors.id, { onDelete: 'set null' }),
+  picEmail: text('pic_email'),
+  tenggat: timestamp('tenggat', { withTimezone: true }).notNull(),
+  /** terbuka | dikerjakan | diverifikasi | ditutup */
+  status: text('status').notNull().default('terbuka'),
+  closedAt: timestamp('closed_at', { withTimezone: true }),
+  isSample: boolean('is_sample').notNull().default(false),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdBy: uuid('created_by'),
+})
+
+export const qcNcrs = pgTable('qc_ncrs', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  nomor: text('nomor').notNull().unique(),
+  projectId: uuid('project_id')
+    .notNull()
+    .references(() => projects.id, { onDelete: 'restrict' }),
+  vendorId: uuid('vendor_id').references(() => masterVendors.id, { onDelete: 'set null' }),
+  sumber: text('sumber').notNull().default('inspeksi'),
+  uraian: text('uraian').notNull(),
+  tingkatKeparahan: text('tingkat_keparahan').notNull().default('sedang'),
+  akarMasalah: text('akar_masalah'),
+  capaTindakan: text('capa_tindakan'),
+  tenggat: timestamp('tenggat', { withTimezone: true }).notNull(),
+  estimasiBiaya: numeric('estimasi_biaya', { precision: 20, scale: 2 }).notNull().default('0.00'),
+  /** terbuka | dalam_perbaikan | diverifikasi | ditutup */
+  status: text('status').notNull().default('terbuka'),
+  isSample: boolean('is_sample').notNull().default(false),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdBy: uuid('created_by'),
+})
+
+export const qcMaterialTests = pgTable('qc_material_tests', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  nomorSampel: text('nomor_sampel').notNull().unique(),
+  projectId: uuid('project_id')
+    .notNull()
+    .references(() => projects.id, { onDelete: 'restrict' }),
+  wbsItemId: uuid('wbs_item_id').references(() => wbsItems.id, { onDelete: 'set null' }),
+  grnId: uuid('grn_id').references(() => goodsReceipts.id, { onDelete: 'set null' }),
+  jenisUji: text('jenis_uji').notNull().default('beton_kuat_tekan_28'),
+  tanggalUji: timestamp('tanggal_uji', { withTimezone: true }).notNull().defaultNow(),
+  hasilNilai: numeric('hasil_nilai', { precision: 12, scale: 4 }).notNull().default('0.0000'),
+  syaratMinimum: numeric('syarat_minimum', { precision: 12, scale: 4 }).notNull().default('0.0000'),
+  satuan: text('satuan').notNull().default('MPa'),
+  /** lulus | gagal */
+  statusLulus: text('status_lulus').notNull().default('lulus'),
+  catatan: text('catatan'),
+  isSample: boolean('is_sample').notNull().default(false),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdBy: uuid('created_by'),
+})

@@ -18,6 +18,7 @@ import { TerminOwnerHubView } from '@/components/krevia/modules/TerminOwnerHubVi
 import { VariationOrderHubView } from '@/components/krevia/modules/VariationOrderHubView'
 import { DailyReportHubView } from '@/components/krevia/modules/DailyReportHubView'
 import { ProjectDocsHubView } from '@/components/krevia/modules/ProjectDocsHubView'
+import { QcHubView } from '@/components/krevia/modules/QcHubView'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 
@@ -150,6 +151,17 @@ export default async function FeaturePlaceholderPage({
               ? 'notulen'
               : 'gambar'
     return <ProjectDocsHubView defaultTab={docTab} />
+  }
+  if (module.slug === 'qc-lapangan') {
+    const qcTab =
+      featureSlug === 'punch-list'
+        ? 'punch'
+        : featureSlug === 'ncr'
+          ? 'ncr'
+          : featureSlug === 'uji-material'
+            ? 'uji'
+            : 'inspeksi'
+    return <QcHubView defaultTab={qcTab} />
   }
   if (module.slug === 'purchase-procurement') {
     return (

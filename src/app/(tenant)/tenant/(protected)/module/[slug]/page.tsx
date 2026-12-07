@@ -21,6 +21,7 @@ import { TerminOwnerHubView } from '@/components/krevia/modules/TerminOwnerHubVi
 import { VariationOrderHubView } from '@/components/krevia/modules/VariationOrderHubView'
 import { DailyReportHubView } from '@/components/krevia/modules/DailyReportHubView'
 import { ProjectDocsHubView } from '@/components/krevia/modules/ProjectDocsHubView'
+import { QcHubView } from '@/components/krevia/modules/QcHubView'
 import { Card } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 
@@ -78,6 +79,9 @@ export default async function ModuleHubPage({
   }
   if (module.slug === 'dokumen-proyek') {
     return <ProjectDocsHubView defaultTab="gambar" />
+  }
+  if (module.slug === 'qc-lapangan') {
+    return <QcHubView defaultTab="inspeksi" />
   }
 
   const hub = MODULE_HUB_DATA[module.slug]
