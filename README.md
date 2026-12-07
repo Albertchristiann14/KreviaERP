@@ -75,6 +75,15 @@ Sistem ERP multi-tenant **Krevia** (*by Krevia Digital*) berbasis **Next.js 15 (
 - **Aturan Pendapatan vs Faktur Termin**: Kontrak Owner default memakai mode `close_unbilled_ar` — saat Faktur Termin disetujui, jurnal menutup akun `Aset Kontrak / Unbilled AR` yang sebelumnya diakui melalui Pengakuan Pendapatan Periodik PSAK 72 (Fase 4) sebelum mengakui selisihnya sebagai pendapatan, sehingga pendapatan tidak terhitung ganda.
 - **Retensi & Perubahan RAB via Addendum**: Saldo retensi dihitung dari `total retensi dipotong − total pencairan retensi disetujui`; penerbitan Addendum Owner otomatis membuat versi RAB baru berstatus `DRAFT` agar budget resmi hanya berubah setelah approval RAB (Fase 2).
 
+## 3E. Alur Kerja & Keputusan Desain Fase 6 (PWA Lapangan, Laporan Harian, Dokumen Proyek, QC, K3, & Alat Berat)
+
+- **PWA Lapangan Offline-First (`/m/...`)**: Menggunakan Service Worker (`public/sw.js`), Web App Manifest (`public/manifest.webmanifest`), dan IndexedDB (`src/lib/offline-db.ts`) untuk menyimpan draf dan antrean sinkronisasi (`client_id` UUID idempoten). Foto dikompres di sisi klien dengan metadata cap waktu & GPS (`src/lib/photo-compress.ts`), dokumen terkunci di server menolak timpa diam-diam (`409 Conflict`), dan tenant berstatus `suspended` otomatis diblokir untuk mutasi.
+- **Laporan Harian & Mingguan**: Satu laporan per proyek per tanggal (`daily_reports`) yang dapat diverifikasi dan dikunci; koreksi dilakukan lewat revisi ber-alasan (`is_revision`, `parent_report_id`).
+- **Dokumen Proyek**: Pengendalian revisi gambar (`project_drawings` dengan penandaan otomatis `superseded`), Transmittal, RFI (dapat ditautkan ke Variation Order), Submittal/Shop Drawing, Notulen, dan Korespondensi.
+- **QC Lapangan**: Template checklist mutu (*contoh, sesuaikan dengan spesifikasi proyek*), Inspeksi Pekerjaan, QC Hold Point yang menahan progres WBS melebihi ambang tanpa inspeksi lulus, Punch List, NCR, dan Uji Material.
+- **K3 Konstruksi (HSE)**: Pelaporan Insiden & Near-miss dengan penyamaran otomatis data cedera personal (`korbanNama`, `bagianTubuhCedera`, `tingkatCedera`) di sisi server bagi peran tanpa izin `approve` K3 maupun pada ringkasan direksi/ekspor, Inspeksi K3, Izin Kerja (PTW + JSA), Registri Pekerja & Sertifikat, Toolbox Meeting, APD, serta perhitungan LTIFR/TRIR (*validasi dengan ahli K3/regulasi*).
+- **Manajemen & Biaya Alat Berat**: Registrasi alat, penugasan proyek, catatan Hour Meter (validasi anti-mundur & deteksi lonjakan anomali), log BBM & spare part maintenance yang memotong stok Inventory secara otomatis (`material_issues`), operator & SIO, serta pembebanan biaya alat periodik (`equipment_periodic_charges`) yang masuk ke `project_cost_entries` (kategori `alat`) dan dijurnal otomatis lewat `accounting_outbox` (`equipment_charge_posted`, *perlu divalidasi akuntan*).
+
 ---
 
 ## 4. Langkah Menjalankan (Lokal)
