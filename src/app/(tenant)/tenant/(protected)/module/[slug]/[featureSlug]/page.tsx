@@ -16,6 +16,7 @@ import { FinanceHubView } from '@/components/krevia/modules/FinanceHubView'
 import { SubconHubView } from '@/components/krevia/modules/SubconHubView'
 import { TerminOwnerHubView } from '@/components/krevia/modules/TerminOwnerHubView'
 import { VariationOrderHubView } from '@/components/krevia/modules/VariationOrderHubView'
+import { DailyReportHubView } from '@/components/krevia/modules/DailyReportHubView'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 
@@ -126,6 +127,15 @@ export default async function FeaturePlaceholderPage({
           ? 'addendum'
           : 'vo'
     return <VariationOrderHubView defaultTab={voTab} />
+  }
+  if (module.slug === 'laporan-harian-lapangan') {
+    const repTab =
+      featureSlug === 'laporan-mingguan'
+        ? 'mingguan'
+        : featureSlug === 'foto-progres'
+          ? 'galeri'
+          : 'harian'
+    return <DailyReportHubView defaultTab={repTab} />
   }
   if (module.slug === 'purchase-procurement') {
     return (

@@ -2742,3 +2742,135 @@ export const pwaOfflineSettings = pgTable('pwa_offline_settings', {
   photoQuality: numeric('photo_quality', { precision: 4, scale: 2 }).notNull().default('0.72'),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 })
+
+/* -------------------------------------------------------------------------- */
+/*  Laporan Harian & Mingguan Lapangan (Fase 6 - Tahap 2)                     */
+/* -------------------------------------------------------------------------- */
+
+export const dailyReports = pgTable('daily_reports', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  nomor: text('nomor').notNull().unique(),
+  projectId: uuid('project_id')
+    .notNull()
+    .references(() => projects.id, { onDelete: 'restrict' }),
+  tanggal: timestamp('tanggal', { withTimezone: true }).notNull().defaultNow(),
+  tanggalStr: text('tanggal_str').notNull(),
+  /** cerah | mendung | hujan_ringan | hujan_lebat */
+  cuacaPagi: text('cuaca_pagi').notNull().default('cerah'),
+  cuacaSiang: text('cuaca_siang').notNull().default('cerah'),
+  cuacaSore: text('cuaca_sore').notNull().default('cerah'),
+  jamKerjaEfektif: numeric('jam_kerja_efektif', { precision: 6, scale: 2 })
+    .notNull()
+    .default('8.00'),
+  kendalaCuaca: text('kendala_cuaca'),
+  totalPekerja: integer('total_pekerja').notNull().default(0),
+  totalManHours: numeric('total_man_hours', { precision: 10, scale: 2 }).notNull().default('0.00'),
+  kendala: text('kendala'),
+  instruksiOwner: text('instruksi_owner'),
+  tamuKunjungan: text('tamu_kunjungan'),
+  kejadianPenting: text('kejadian_penting'),
+  rencanaBesok: text('rencana_besok'),
+  /** draft | menunggu_verifikasi | disetujui | revisi */
+  status: text('status').notNull().default('draft'),
+  verifiedBy: uuid('verified_by'),
+  verifiedAt: timestamp('verified_at', { withTimezone: true }),
+  lockedAt: timestamp('locked_at', { withTimezone: true }),
+  isRevision: boolean('is_revision').notNull().default(false),
+  parentReportId: uuid('parent_report_id'),
+  revisionReason: text('revision_reason'),
+  clientId: uuid('client_id').unique(),
+  isSample: boolean('is_sample').notNull().default(false),
+  version: integer('version').notNull().default(1),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdBy: uuid('created_by'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedBy: uuid('updated_by'),
+  deletedAt: timestamp('deleted_at', { withTimezone: true }),
+})
+
+export const dailyReportLabors = pgTable('daily_report_labors', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  reportId: uuid('report_id')
+    .notNull()
+    .references(() => dailyReports.id, { onDelete: 'cascade' }),
+  /** mandor | tukang | pekerja | staf */
+  kategori: text('kategori').notNull().default('pekerja'),
+  vendorId: uuid('vendor_id').references(() => masterVendors.id, { onDelete: 'set null' }),
+  jumlah: integer('jumlah').notNull().default(0),
+  jamKerja: numeric('jam_kerja', { precision: 6, scale: 2 }).notNull().default('8.00'),
+  jamLembur: numeric('jam_lembur', { precision: 6, scale: 2 }).notNull().default('0.00'),
+})
+
+export const dailyReportEquipments = pgTable('daily_report_equipments', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  reportId: uuid('report_id')
+    .notNull()
+    .references(() => dailyReports.id, { onDelete: 'cascade' }),
+  equipmentId: uuid('equipment_id'),
+  namaAlat: text('nama_alat').notNull(),
+  jamOperasi: numeric('jam_operasi', { precision: 6, scale: 2 }).notNull().default('0.00'),
+  /** baik | standby | rusak */
+  kondisi: text('kondisi').notNull().default('baik'),
+})
+
+export const dailyReportActivities = pgTable('daily_report_activities', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  reportId: uuid('report_id')
+    .notNull()
+    .references(() => dailyReports.id, { onDelete: 'cascade' }),
+  wbsItemId: uuid('wbs_item_id').references(() => wbsItems.id, { onDelete: 'set null' }),
+  rabItemId: uuid('rab_item_id').references(() => rabItems.id, { onDelete: 'set null' }),
+  uraian: text('uraian').notNull(),
+  lokasi: text('lokasi').notNull().default(''),
+  satuan: text('satuan').notNull().default('ls'),
+  volumeHarian: numeric('volume_harian', { precision: 20, scale: 4 }).notNull().default('0.0000'),
+  persenKemajuanHarian: numeric('persen_kemajuan_harian', { precision: 10, scale: 4 })
+    .notNull()
+    .default('0.0000'),
+})
+
+export const dailyReportPhotos = pgTable('daily_report_photos', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  reportId: uuid('report_id').references(() => dailyReports.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id')
+    .notNull()
+    .references(() => projects.id, { onDelete: 'restrict' }),
+  wbsItemId: uuid('wbs_item_id').references(() => wbsItems.id, { onDelete: 'set null' }),
+  attachmentId: uuid('attachment_id').references(() => attachments.id, { onDelete: 'set null' }),
+  caption: text('caption').notNull().default(''),
+  lokasi: text('lokasi').notNull().default(''),
+  /** before | progress | after */
+  phaseTag: text('phase_tag').notNull().default('progress'),
+  capturedAt: timestamp('captured_at', { withTimezone: true }).notNull().defaultNow(),
+  gpsLat: text('gps_lat'),
+  gpsLng: text('gps_lng'),
+})
+
+export const weeklyReports = pgTable('weekly_reports', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  nomor: text('nomor').notNull().unique(),
+  projectId: uuid('project_id')
+    .notNull()
+    .references(() => projects.id, { onDelete: 'restrict' }),
+  mingguKe: integer('minggu_ke').notNull().default(1),
+  startDate: timestamp('start_date', { withTimezone: true }).notNull(),
+  endDate: timestamp('end_date', { withTimezone: true }).notNull(),
+  totalPekerjaHari: integer('total_pekerja_hari').notNull().default(0),
+  totalJamEfektif: numeric('total_jam_efektif', { precision: 10, scale: 2 })
+    .notNull()
+    .default('0.00'),
+  progresRencanaPct: numeric('progres_rencana_pct', { precision: 10, scale: 4 })
+    .notNull()
+    .default('0.0000'),
+  progresRealisasiPct: numeric('progres_realisasi_pct', { precision: 10, scale: 4 })
+    .notNull()
+    .default('0.0000'),
+  ringkasanKegiatan: text('ringkasan_kegiatan').notNull().default(''),
+  ringkasanKendala: text('ringkasan_kendala').notNull().default(''),
+  rencanaMingguDepan: text('rencana_minggu_depan').notNull().default(''),
+  /** draft | disetujui */
+  status: text('status').notNull().default('draft'),
+  isSample: boolean('is_sample').notNull().default(false),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdBy: uuid('created_by'),
+})

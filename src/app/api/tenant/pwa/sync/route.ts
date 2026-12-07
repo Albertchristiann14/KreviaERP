@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { desc, eq } from 'drizzle-orm'
+import { and, desc, eq, isNull } from 'drizzle-orm'
 import { z } from 'zod'
 import { withTenant } from '@/db/tenant-context'
-import { pwaSyncLogs } from '@/db/tenant/schema'
+import { dailyReports, pwaSyncLogs, tenantProfiles } from '@/db/tenant/schema'
 import { ReadOnlyTenantError } from '@/lib/access'
+import { nextDocumentNumber } from '@/lib/numbering'
 import { getTenantAuthContext } from '@/lib/tenant-server'
 
 const syncSchema = z.object({
@@ -59,7 +60,7 @@ export async function POST(req: NextRequest) {
 
   const input = parsed.data
 
-  const result = await withTenant({ id: tenant.id, slug: tenant.slug }, async (tdb) => {
+  const result = await withTenant({ id: tenant.id, slug: tenant.slug }, async (tdb, client) => {
     // Cek idempotensi berdasarkan client_id (mencegah data ganda saat retry)
     const [existing] = await tdb
       .select()
@@ -79,13 +80,75 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // Catat log sinkronisasi (handler spesifik per modul ditambahkan pada Tahap 2-6)
+    let createdEntityId: string | null = null
+
+    if (input.entityType === 'daily_report') {
+      const p = input.payload as {
+        projectId?: string
+        tanggalStr?: string
+        cuacaPagi?: string
+        kendala?: string
+        rencanaBesok?: string
+        totalPekerja?: number
+      }
+      if (p.projectId && p.tanggalStr) {
+        const [lockedReport] = await tdb
+          .select()
+          .from(dailyReports)
+          .where(
+            and(
+              eq(dailyReports.projectId, p.projectId),
+              eq(dailyReports.tanggalStr, p.tanggalStr),
+              isNull(dailyReports.deletedAt),
+            ),
+          )
+          .limit(1)
+
+        if (lockedReport && (lockedReport.lockedAt || lockedReport.status === 'disetujui')) {
+          return {
+            statusCode: 409,
+            body: {
+              status: 'conflict',
+              message: `Laporan harian ${lockedReport.nomor} (${p.tanggalStr}) sudah dikunci/disetujui di server.`,
+            },
+          }
+        }
+
+        if (!lockedReport) {
+          const [profile] = await tdb.select().from(tenantProfiles).limit(1)
+          const nomor = await nextDocumentNumber(client, {
+            docType: 'daily_report',
+            defaultPrefix: 'LHL',
+            companyCode: profile?.companyCode ?? 'KRV',
+          })
+          const [dr] = await tdb
+            .insert(dailyReports)
+            .values({
+              nomor,
+              projectId: p.projectId,
+              tanggal: new Date(input.deviceTimestamp),
+              tanggalStr: p.tanggalStr,
+              cuacaPagi: p.cuacaPagi ?? 'cerah',
+              totalPekerja: Number(p.totalPekerja ?? 0),
+              kendala: p.kendala ?? null,
+              rencanaBesok: p.rencanaBesok ?? null,
+              status: 'draft',
+              clientId: input.clientId,
+              createdBy: session.userId,
+              updatedBy: session.userId,
+            })
+            .returning()
+          createdEntityId = dr.id
+        }
+      }
+    }
+
     const [created] = await tdb
       .insert(pwaSyncLogs)
       .values({
         clientId: input.clientId,
         entityType: input.entityType,
-        entityId: null,
+        entityId: createdEntityId,
         action: input.action,
         deviceTimestamp: new Date(input.deviceTimestamp),
         status: 'synced',
@@ -99,6 +162,7 @@ export async function POST(req: NextRequest) {
       body: {
         status: 'synced',
         clientId: input.clientId,
+        entityId: createdEntityId,
         syncLogId: created.id,
       },
     }

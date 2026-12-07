@@ -19,6 +19,7 @@ import { FinanceHubView } from '@/components/krevia/modules/FinanceHubView'
 import { SubconHubView } from '@/components/krevia/modules/SubconHubView'
 import { TerminOwnerHubView } from '@/components/krevia/modules/TerminOwnerHubView'
 import { VariationOrderHubView } from '@/components/krevia/modules/VariationOrderHubView'
+import { DailyReportHubView } from '@/components/krevia/modules/DailyReportHubView'
 import { Card } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 
@@ -70,6 +71,9 @@ export default async function ModuleHubPage({
   }
   if (module.slug === 'variation-order-addendum') {
     return <VariationOrderHubView defaultTab="vo" />
+  }
+  if (module.slug === 'laporan-harian-lapangan') {
+    return <DailyReportHubView defaultTab="harian" />
   }
 
   const hub = MODULE_HUB_DATA[module.slug]

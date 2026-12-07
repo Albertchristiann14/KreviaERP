@@ -2194,6 +2194,112 @@ CREATE TABLE IF NOT EXISTS pwa_offline_settings (
 );
 `,
   },
+  {
+    version: '027_daily_weekly_reports',
+    sql: `
+CREATE TABLE IF NOT EXISTS daily_reports (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  nomor TEXT NOT NULL UNIQUE,
+  project_id UUID NOT NULL REFERENCES projects(id) ON DELETE RESTRICT,
+  tanggal TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  tanggal_str TEXT NOT NULL,
+  cuaca_pagi TEXT NOT NULL DEFAULT 'cerah',
+  cuaca_siang TEXT NOT NULL DEFAULT 'cerah',
+  cuaca_sore TEXT NOT NULL DEFAULT 'cerah',
+  jam_kerja_efektif NUMERIC(6, 2) NOT NULL DEFAULT 8.00,
+  kendala_cuaca TEXT,
+  total_pekerja INTEGER NOT NULL DEFAULT 0,
+  total_man_hours NUMERIC(10, 2) NOT NULL DEFAULT 0.00,
+  kendala TEXT,
+  instruksi_owner TEXT,
+  tamu_kunjungan TEXT,
+  kejadian_penting TEXT,
+  rencana_besok TEXT,
+  status TEXT NOT NULL DEFAULT 'draft',
+  verified_by UUID,
+  verified_at TIMESTAMPTZ,
+  locked_at TIMESTAMPTZ,
+  is_revision BOOLEAN NOT NULL DEFAULT FALSE,
+  parent_report_id UUID,
+  revision_reason TEXT,
+  client_id UUID UNIQUE,
+  is_sample BOOLEAN NOT NULL DEFAULT FALSE,
+  version INTEGER NOT NULL DEFAULT 1,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_by UUID,
+  deleted_at TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS idx_daily_reports_proj_date ON daily_reports (project_id, tanggal_str);
+
+CREATE TABLE IF NOT EXISTS daily_report_labors (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  report_id UUID NOT NULL REFERENCES daily_reports(id) ON DELETE CASCADE,
+  kategori TEXT NOT NULL DEFAULT 'pekerja',
+  vendor_id UUID REFERENCES master_vendors(id) ON DELETE SET NULL,
+  jumlah INTEGER NOT NULL DEFAULT 0,
+  jam_kerja NUMERIC(6, 2) NOT NULL DEFAULT 8.00,
+  jam_lembur NUMERIC(6, 2) NOT NULL DEFAULT 0.00
+);
+
+CREATE TABLE IF NOT EXISTS daily_report_equipments (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  report_id UUID NOT NULL REFERENCES daily_reports(id) ON DELETE CASCADE,
+  equipment_id UUID,
+  nama_alat TEXT NOT NULL,
+  jam_operasi NUMERIC(6, 2) NOT NULL DEFAULT 0.00,
+  kondisi TEXT NOT NULL DEFAULT 'baik'
+);
+
+CREATE TABLE IF NOT EXISTS daily_report_activities (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  report_id UUID NOT NULL REFERENCES daily_reports(id) ON DELETE CASCADE,
+  wbs_item_id UUID REFERENCES wbs_items(id) ON DELETE SET NULL,
+  rab_item_id UUID REFERENCES rab_items(id) ON DELETE SET NULL,
+  uraian TEXT NOT NULL,
+  lokasi TEXT NOT NULL DEFAULT '',
+  satuan TEXT NOT NULL DEFAULT 'ls',
+  volume_harian NUMERIC(20, 4) NOT NULL DEFAULT 0.0000,
+  persen_kemajuan_harian NUMERIC(10, 4) NOT NULL DEFAULT 0.0000
+);
+
+CREATE TABLE IF NOT EXISTS daily_report_photos (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  report_id UUID REFERENCES daily_reports(id) ON DELETE CASCADE,
+  project_id UUID NOT NULL REFERENCES projects(id) ON DELETE RESTRICT,
+  wbs_item_id UUID REFERENCES wbs_items(id) ON DELETE SET NULL,
+  attachment_id UUID REFERENCES attachments(id) ON DELETE SET NULL,
+  caption TEXT NOT NULL DEFAULT '',
+  lokasi TEXT NOT NULL DEFAULT '',
+  phase_tag TEXT NOT NULL DEFAULT 'progress',
+  captured_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  gps_lat TEXT,
+  gps_lng TEXT
+);
+
+CREATE TABLE IF NOT EXISTS weekly_reports (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  nomor TEXT NOT NULL UNIQUE,
+  project_id UUID NOT NULL REFERENCES projects(id) ON DELETE RESTRICT,
+  minggu_ke INTEGER NOT NULL DEFAULT 1,
+  start_date TIMESTAMPTZ NOT NULL,
+  end_date TIMESTAMPTZ NOT NULL,
+  total_pekerja_hari INTEGER NOT NULL DEFAULT 0,
+  total_jam_efektif NUMERIC(10, 2) NOT NULL DEFAULT 0.00,
+  progres_rencana_pct NUMERIC(10, 4) NOT NULL DEFAULT 0.0000,
+  progres_realisasi_pct NUMERIC(10, 4) NOT NULL DEFAULT 0.0000,
+  ringkasan_kegiatan TEXT NOT NULL DEFAULT '',
+  ringkasan_kendala TEXT NOT NULL DEFAULT '',
+  rencana_minggu_depan TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'draft',
+  is_sample BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID
+);
+`,
+  },
 ]
 
 export const TENANT_SCHEMA_DDL = TENANT_MIGRATIONS.map((m) => m.sql).join('\n')
