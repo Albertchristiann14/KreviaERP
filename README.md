@@ -67,6 +67,14 @@ Sistem ERP multi-tenant **Krevia** (*by Krevia Digital*) berbasis **Next.js 15 (
 - **Pemetaan Akun & Periode Akuntansi**: Seluruh akun otomatis (persediaan, GRNI, hutang, PPN, beban proyek, selisih) dikonfigurasi via Account Mapping & tabel konfigurasi pajak, serta posting ditolak di server jika periode bulanan berstatus tertutup.
 - **Biaya Proyek, PSAK 72, & Alokasi Overhead**: Laporan biaya proyek bersumber langsung dari buku besar dan direkonsiliasi dengan `project_cost_entries`, dilengkapi pengakuan pendapatan periodik (`physical_progress` dan `cost_to_cost`, bertanda *perlu validasi akuntan/PSAK 72*) serta alokasi overhead proyek.
 
+## 3D. Alur Kerja & Keputusan Desain Fase 5 (Kontrak Owner, Subkon, Opname, Termin, VO & Addendum)
+
+- **Alur Utama**: `Kontrak Owner` → `Kontrak Subkon (SPK + Budget Control + Jaminan)` → `Opname Progres` → `Termin / Sertifikat Pembayaran & Faktur Termin` → `accounting_outbox` (Jurnal Otomatis AP/AR) → `Pembayaran` → `Retensi & Denda` → `Variation Order & Addendum (+ Versi RAB Draft)` → `Serah Terima PHO / FHO`.
+- **Nilai Kontrak Efektif**: Selalu dihitung dari `nilai_kontrak_awal + total_addendum` yang disetujui (tidak diketik manual), dan akumulasi tagihan/opname dikunci & divalidasi di server (`SELECT ... FOR UPDATE` pada `owner_contracts`).
+- **Rumus Termin Baku**: `Nilai Periode Ini = Kumulatif − Sebelumnya`, dikurangi `Uang Muka (%)` proporsional, `Retensi (%)`, serta `Potongan Lain` (denda keterlambatan & free issue material dari Inventory) `= DPP`, ditambah `PPN`, dikurangi `PPh` (tarif dari konfigurasi `master_taxes`, bertanda *perlu divalidasi akuntan/konsultan pajak*).
+- **Aturan Pendapatan vs Faktur Termin**: Kontrak Owner default memakai mode `close_unbilled_ar` — saat Faktur Termin disetujui, jurnal menutup akun `Aset Kontrak / Unbilled AR` yang sebelumnya diakui melalui Pengakuan Pendapatan Periodik PSAK 72 (Fase 4) sebelum mengakui selisihnya sebagai pendapatan, sehingga pendapatan tidak terhitung ganda.
+- **Retensi & Perubahan RAB via Addendum**: Saldo retensi dihitung dari `total retensi dipotong − total pencairan retensi disetujui`; penerbitan Addendum Owner otomatis membuat versi RAB baru berstatus `DRAFT` agar budget resmi hanya berubah setelah approval RAB (Fase 2).
+
 ---
 
 ## 4. Langkah Menjalankan (Lokal)
@@ -87,6 +95,7 @@ Sistem ERP multi-tenant **Krevia** (*by Krevia Digital*) berbasis **Next.js 15 (
    npm run db:seed:sample
    npm run db:seed:sample:fase3
    npm run db:seed:sample:fase4
+   npm run db:seed:sample:fase5
    ```
 4. **Jalankan Server Development**:
    ```powershell
@@ -100,6 +109,7 @@ Sistem ERP multi-tenant **Krevia** (*by Krevia Digital*) berbasis **Next.js 15 (
    npm run test:fase2      # Integration test Fase 2: isolasi, izin, lock, RAB terkunci (butuh DB aktif)
    npm run test:fase3      # Integration test Fase 3: GRN concurrency, stok, izin gudang, rekonsiliasi (butuh DB aktif)
    npm run test:fase4      # Integration test Fase 4: trigger immutability, periode tertutup, isolasi jurnal, outbox (butuh DB aktif)
+   npm run test:fase5      # Integration test Fase 5: opname, batas kontrak efektif, addendum RAB draft, retensi, isolasi (butuh DB aktif)
    ```
 
 ---

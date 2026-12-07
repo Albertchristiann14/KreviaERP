@@ -181,7 +181,7 @@ export async function applyApprovedOwnerAddendum(
   const [newDraftRab] = await tdb
     .insert(rabDocuments)
     .values({
-      nomor: `${activeRab?.nomor ?? 'RAB'}-V${nextVer}`,
+      nomor: `${activeRab?.nomor ?? `RAB-${contract.projectId.slice(0, 6).toUpperCase()}`}-V${nextVer}-${addendum.nomor}`,
       projectId: contract.projectId,
       judul: `${activeRab?.judul ?? 'RAB Proyek'} (Revisi ${vo?.nomor ?? addendum.nomor})`,
       versionNumber: nextVer,
